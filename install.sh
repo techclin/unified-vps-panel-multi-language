@@ -69,16 +69,16 @@ REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unifi
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
 # ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py or web_panel.py
 # changes.
-MANAGE_SHA256="592f57464083722945ea616d0fef6063282d8942cff888332198d52bb9ec265c"
-I18N_SHA256="4d3a4479db9430d8a9c18882f729f6db4ae014a505038a97ed813f7f65761975"
+MANAGE_SHA256="b2fd34a0db144eb560ec0e269cb8099192c22f02b5b7dc0d2247e3b07e4d455d"
+I18N_SHA256="8915fe8411b7feaceee9f654d5475282b36c5ca0e83ce6c0036ca066cf39be0b"
 WS_SHA256="a8163f8178a98b9fb6c966114fbb0c688e9651799e1b993e351aff82f372a9f7"
-TELEGRAM_SHA256="b7bc47ac164244871bfa2906a761afe6b6b134b90f89690d6213db904ceeb090"
+TELEGRAM_SHA256="c9c67eeab4a6753ced2762425fbfaeb093c6cf330aeeae420c747b9e9632f6d2"
 UDP53_SHA256="cef5f7b6b66160de36517c90513b182b452503f9018b4f874161fce25b814680"
 PAYLOAD_SHA256="3a06758ebbd6e164ed4297f4284a792bb660cb12c78337d850a7e2c802b8aeec"
 # fetch_component requires an exact pin for every component, so a stale
 # or all-zeros hash refuses the install instead of running unverified
 # code. Update each pin in the same commit as its component.
-PANEL_SHA256="ee86f5fc2e2a00887af636bb434db04d5f4ef494dc72f349d350d996460ee0fc"
+PANEL_SHA256="c9aa007b58057417ca5fe5fd1e4128c3f11acc0c2eb1bf2ae4856397d83ff7c9"
 
 # Upstream tunnel daemons, pinned exactly. Hysteria2 v2.14.0 (MIT), the
 # plain linux-amd64 asset (not the AVX build, which older VPS CPUs cannot

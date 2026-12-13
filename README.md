@@ -41,6 +41,10 @@ Arabic, Turkish, Urdu, Hindi, Simplified Chinese, Korean and Japanese.
   switch. A custom banner is kept as-is; Banner reset gives the translated
   default.
 - Arabic and Urdu get a right-to-left web panel.
+- **All 19 System & Tools options, in terminal order, on Telegram and
+  the web panel alike** — in every language (SlowDNS shows its real
+  status and the terminal's refusal where UDP 53 belongs to
+  Hysteria2/DNSTT).
 
 ## Install
 

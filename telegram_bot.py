@@ -789,10 +789,10 @@ class Panel:
                   t("Current status: 🟢 <b>ON</b> · Xray UDP 443") if on
                   else t("Current status: 🔴 <b>OFF</b> · Xray UDP 443"),
                   "", f"<i>{esc(t(self.mg.QUIC_NOTE))}</i>"]
-        return fit(lines), kb(
+        return fit(lines), self._system_rows(
+            "quic-block",
             [btn(t("🟢 ON") + (" ✅" if on else ""), "quic|enable"),
-             btn(t("🔴 OFF") + ("" if on else " ✅"), "quic|disable")],
-            [btn("⬅️ " + t("System & Tools"), "system")])
+             btn(t("🔴 OFF") + ("" if on else " ✅"), "quic|disable")])
 
     def do_quic(self, action):
         state = self.state()
@@ -813,36 +813,32 @@ class Panel:
 
     def ports_screen(self):
         self.refresh_language()
-        _result, text = self._capture(self.mg.ports_report)
-        lines = [self._system_title("ports", "🔌"), ""]
-        for raw in text.splitlines():
-            if not raw.strip():
-                continue
-            mark = raw.rsplit("[", 1)[-1].rstrip("]") if "[" in raw else ""
-            body = raw.rsplit("  [", 1)[0]
-            parts = body.split(None, 2)
-            icon = ("🟢" if mark in ("up", t('redirect present'))
-                    else "🟡" if mark in (t('partly up'), t('not checked'))
-                    else "⚪" if mark == "off" else "🔴")
-            if len(parts) == 3:
-                lines.append(f"{icon} <code>{esc(parts[0])} "
-                             f"{esc(parts[1])}</code>\n    {esc(parts[2])}")
-            else:
-                lines.append(f"{icon} {esc(body)}")
-        return fit(lines), kb([btn("⬅️ " + t("System & Tools"), "system")],
-                              [btn(t("⬅️ Main menu"), "menu")])
+        return fit(self._ports_lines()), self._system_rows(
+            "ports", [btn(t("🔄 Refresh"), "ports")])
 
     # -- System & Tools -----------------------------------------------------
     # The 19 terminal options, from manage.SYSTEM_TOOLS and nothing else:
     # same numbers, names, hints, backends and validators. Long or
     # self-killing work is a detached manage.py job; secret-bearing work
-    # is an in-memory thread; reads are the terminal reports verbatim.
+    # is an in-memory thread; reads are manage.py structured data.
 
-    def _system_title(self, tool_id, icon="🛠"):
+    _SYSTEM_ICONS = {
+        "service-status": "📈", "restart-services": "🔄", "ports": "🔌",
+        "system-information": "🖥", "bandwidth": "📊", "speedtest": "🚀",
+        "speedtest-history": "🕘", "change-domain": "🌐",
+        "fix-tls-certificate": "🔒", "renew-tls-certificate": "♻️",
+        "cloudflare-dns": "☁️", "clear-cache": "🧹", "clear-logs": "🗂",
+        "speed-limit": "🐢", "autokill-multi-login": "👥",
+        "quic-block": "🎬", "slowdns": "📡", "update-script": "⬇️",
+        "uninstall": "🗑",
+    }
+
+    def _system_title(self, tool_id, icon=None):
         # Registry English keys, translated now; the number, id and
         # callback data never change with the language (RTL included:
         # Telegram does the bidi work, callbacks stay short ASCII).
         number, _tid, label, hint, _kind = self.mg.system_tool(tool_id)
+        icon = icon or self._SYSTEM_ICONS.get(tool_id, "🛠")
         return (f"{icon} <b>{number}. {esc(t(label))}</b>"
                 + (f" <i>· {esc(t(hint))}</i>" if hint else ""))
 
@@ -858,8 +854,247 @@ class Panel:
         lines[-1] += "</pre>"
         return lines
 
-    def _system_rows(self, *rows):
-        return kb(*(list(rows) + [[btn("⬅️ " + t("System & Tools"), "system")]]))
+    @staticmethod
+    def _kv_line(label, value, code=False):
+        value = esc(value)
+        return (f"<b>{esc(label)}:</b> "
+                + (f"<code>{value}</code>" if code else value))
+
+    @staticmethod
+    def _dot(level):
+        return {"green": "🟢", "amber": "🟡", "red": "🔴"}.get(level, "⚪")
+
+    def _system_nav(self, tool_id=None, group=None):
+        """[Back][Main menu]: Back is the option's exact group, or the
+        index from a group itself."""
+        back = "system" if tool_id is None else (
+            f"st|g|{group or self.mg.system_tool_group(tool_id)[0]}")
+        return [btn(t("⬅️ Back"), back), btn(t("⚡ Main menu"), "menu")]
+
+    def _system_rows(self, tool_id, *rows):
+        return kb(*(list(rows) + [self._system_nav(tool_id)]))
+
+    def system_tools_screen(self, notice=None):
+        """The short index: four groups, the latest job, Main menu."""
+        state = self.state()
+        subtitle = t("the terminal menu's 19 options, in the same order")
+        lines = [f"🛠 <b>{esc(t('System & Tools'))}</b>",
+                 f"<i>{esc(state['domain'])}{esc(self.mg._version_suffix())} · "
+                 f"{esc(subtitle)}</i>"]
+        if notice:
+            lines += ["", notice]
+        rows = []
+        job = self.mg.latest_system_job()
+        if job:
+            lines += ["", f"{'⏳' if job['state'] == 'running' else '🧾'} "
+                          f"{esc(t(job['label']))}: "
+                          f"<b>{esc(t(job['state']))}</b>"]
+            rows.append([btn("🧾 " + t("Job status / result"),
+                             f"st|job|{job['id']}")])
+        icons = ("📈", "🌐", "🧰", "⚠️")
+        for number, (_gid, label, first, last) in enumerate(
+                self.mg.SYSTEM_TOOL_GROUPS, 1):
+            rows.append([btn(
+                f"{icons[number - 1]} {number}. {t(label)} · "
+                f"{t('Options {p0}–{p1}', p0=first, p1=last)}",
+                f"st|g|{number}")])
+        rows.append([btn(t("⚡ Main menu"), "menu")])
+        return fit(lines), kb(*rows)
+
+    def system_group_screen(self, group, notice=None):
+        """One group: original numbers and names, then aligned
+        [Previous][Next] (wrapping, so no dead button) and
+        [Back][Main menu]."""
+        number, _gid, label, _first, _last = self.mg.system_group(group)
+        lines = [f"🛠 <b>{esc(t(label))} · {number}/4</b>",
+                 f"<i>{esc(t('System & Tools'))}</i>"]
+        if notice:
+            lines += ["", notice]
+        rows = [[btn(f"{n}. {t(name)}" + (f" · {t(hint)}" if hint else ""),
+                     f"st|{tid}")]
+                for n, tid, name, hint, _kind
+                in self.mg.system_group_tools(number)]
+        rows.append([btn("⬅️ " + t("Previous"),
+                         f"st|g|{(number - 2) % 4 + 1}"),
+                     btn(t("Next") + " ➡️", f"st|g|{number % 4 + 1}")])
+        rows.append(self._system_nav())
+        return fit(lines), kb(*rows)
+
+    # Styled reads: manage.py's structured data, never a raw dump as
+    # the main presentation. Unit, port and protocol names stay stable;
+    # every dynamic value is escaped.
+
+    def _service_status_lines(self, state):
+        data = self.mg.service_status_data(state)
+        healthy = [s for s in data["services"] if s["state"] == "green"]
+        attention = [s for s in data["services"]
+                     if s["state"] in ("amber", "red")]
+        unknown = [s for s in data["services"] if s["state"] is None]
+        lines = [self._system_title("service-status"), "",
+                 "<b>" + esc(t('{p0} healthy · {p1} need attention',
+                                p0=len(healthy), p1=len(attention)))
+                 + "</b>",
+                 f"<i>{esc(t('Functional checks: units active and key ports listening.'))}</i>"]
+        if attention:
+            lines += ["", f"<b>{esc(t('Needs attention'))}</b>"]
+            lines += [f"{self._dot(s['state'])} {esc(s['label'])}"
+                      for s in attention]
+        elif healthy:
+            lines += ["", "🟢 " + esc(t('All services healthy.'))]
+        if healthy:
+            lines += ["", f"<b>{esc(t('Healthy'))}</b>",
+                      " · ".join(f"🟢 {esc(s['label'])}" for s in healthy)]
+        if unknown:
+            lines += ["", f"<b>{esc(t('unknown'))}</b>",
+                      " · ".join(f"⚪ {esc(s['label'])}" for s in unknown)]
+        if data["optional"]:
+            lines += ["", f"<b>{esc(t('Optional'))}</b>",
+                      " · ".join(f"{self._dot(s['state'])} {esc(s['label'])}"
+                                 for s in data["optional"])]
+        return lines
+
+    def _ports_lines(self):
+        rows = self.mg.ports_status()
+        up = [r for r in rows if r["level"] == "green"]
+        attention = [r for r in rows if r["level"] in ("amber", "red")]
+        lines = [self._system_title("ports"), "",
+                 "<b>" + esc(t('{p0} up · {p1} need attention',
+                                p0=len(up), p1=len(attention))) + "</b>"]
+        for title, group in (
+                (t('Public ports'), [r for r in rows if not r["loopback"]
+                                     and r["proto"] != "udp"]),
+                ("UDP", [r for r in rows if not r["loopback"]
+                         and r["proto"] == "udp"]),
+                (t('Loopback'), [r for r in rows if r["loopback"]])):
+            if not group:
+                continue
+            lines += ["", f"<b>{esc(title)}</b>"]
+            for r in group:
+                lines.append(
+                    f"{self._dot(r['level'])} <code>{esc(r['proto'])} "
+                    f"{esc(r['ports'])}</code> {esc(t(r['what']))}"
+                    + ("" if r["level"] == "green"
+                       else f" <i>[{esc(r['mark'])}]</i>"))
+        return lines
+
+    def _system_info_lines(self, state):
+        mg, data = self.mg, self.mg.system_info_data(state)
+        lines = [self._system_title("system-information"), "",
+                 f"<b>{esc(t('Server'))}</b>",
+                 self._kv_line(t('Domain'), data["domain"], code=True),
+                 self._kv_line(t('Installed version'),
+                               data["version"] or t('unknown')),
+                 self._kv_line("OS", data["os"]),
+                 self._kv_line(t('Kernel'),
+                               f"{data['kernel']}  {data['machine']}")]
+        if data["ram_total"] is not None:
+            lines.append(self._kv_line("RAM", t(
+                '{p0} total · {p1} available · swap {p2}',
+                p0=mg.format_bytes(data["ram_total"]),
+                p1=mg.format_bytes(data["ram_available"]),
+                p2=mg.format_bytes(data["swap"]))))
+        a = data["accounts"]
+        lines += [
+            self._kv_line(t('Disk'), t(
+                '{p0} used of {p1} · {p2} free',
+                p0=mg.format_bytes(data["disk_used"]),
+                p1=mg.format_bytes(data["disk_total"]),
+                p2=mg.format_bytes(data["disk_free"]))),
+            self._kv_line(t('Uptime'), data["uptime"]),
+            self._kv_line(t('Load'),
+                          ", ".join(f"{n:.2f}" for n in data["load"])),
+            self._kv_line(t('Certificate'),
+                          t('unknown') if data["cert_days"] is None
+                          else t('{p0} day(s) left', p0=data["cert_days"])),
+            "", f"<b>{esc(t('Accounts'))}</b>",
+            esc(t('{p0} SSH · {p1} Xray · {p2} hysteria · {p3} disabled',
+                  p0=a["ssh"], p1=a["xray"], p2=a["hysteria"],
+                  p3=a["disabled"])),
+            "", f"<b>{esc(t('Ports'))}</b>",
+            self._kv_line("TCP", ", ".join(map(str, data["tcp_listening"]))
+                          or t('none'), code=True),
+            self._kv_line("UDP", ", ".join(map(str, data["udp_listening"]))
+                          or t('none'), code=True)]
+        if data["tcp_missing"]:
+            lines.append("🟡 " + esc(t('TCP expected but NOT listening: '))
+                         + "<code>"
+                         + esc(", ".join(map(str, data["tcp_missing"])))
+                         + "</code>")
+        lines += [self._kv_line("Hysteria2", data["hysteria_unit"]),
+                  self._kv_line("UDP 53", data["udp53_unit"]),
+                  self._kv_line("DNSTT", data["dnstt_unit"]
+                                + (f" · {data['dnstt_domain']}"
+                                   if data["dnstt_domain"] else "")),
+                  self._kv_line(t('Web panel'), data["web_url"], code=True)]
+        return lines
+
+    def _bandwidth_lines(self):
+        mg, data = self.mg, self.mg.bandwidth_data()
+        lines = [self._system_title("bandwidth"), ""]
+        if data["totals"]:
+            lines += [t("📊 Today ↓ {down} · ↑ {up}",
+                        down=esc(mg.format_bytes(data["totals"][0])),
+                        up=esc(mg.format_bytes(data["totals"][1]))),
+                      t("📅 Month ↓ {down} · ↑ {up}",
+                        down=esc(mg.format_bytes(data["totals"][2])),
+                        up=esc(mg.format_bytes(data["totals"][3])))]
+        else:
+            lines.append("🟡 " + esc(
+                t('vnstat has no data yet; it needs a little time on a fresh server')
+                if data["vnstat"] else
+                t('vnstat not available; interface counters since boot:')))
+        if data["interfaces"]:
+            lines += ["", f"<b>{esc(t('Interface'))}</b>"]
+            lines += [self._kv_line(
+                r["name"], f"↓ {mg.format_bytes(r['received'])}  "
+                           f"↑ {mg.format_bytes(r['sent'])}")
+                for r in data["interfaces"]]
+        return lines
+
+    def _speed_limit_lines(self, state):
+        limit = state.get("speed_limit_mbps")
+        lines = ["<b>" + esc(t('stored limit: {p0}', p0=limit or 'none')
+                             + (" Mbit/s" if limit else "")) + "</b>"]
+        if self.mg.default_interface():
+            lines.append(self._kv_line(t('Interface'),
+                                       self.mg.default_interface(),
+                                       code=True))
+        return lines
+
+    def _autokill_lines(self):
+        status = self.mg.autokill_status()
+        if status is None:
+            return ["🟡 " + esc(t(
+                'no {p0} timer unit found ({p1}); the installer provides it, this command only switches it',
+                p0="autokill/enforce",
+                p1="vps-autoscript-enforce.timer"))]
+        return [f"<b>{esc(t('Timer'))}</b>",
+                f"{'🟢' if status['active'] else '⚪'} "
+                f"<code>{esc(status['unit'])}</code>",
+                self._kv_line(t('Status'),
+                              f"{t('enabled') if status['enabled'] else t('DISABLED')}"
+                              f" · {t('active') if status['active'] else t('inactive')}")]
+
+    def _slowdns_lines(self, state):
+        status = self.mg.slowdns_status(state)
+        lines = [self._kv_line(
+                     t('Setup script'),
+                     t('present') if status["script_present"]
+                     else t('absent')),
+                 f"<code>{esc(status['script_path'])}</code>",
+                 self._kv_line("UDP 53", t('listening')
+                               if status["udp53_listening"]
+                               else t('not listening'))]
+        if status["units"]:
+            lines += ["", f"<b>{esc(t('Units'))}</b>"]
+            lines += [f"{'🟢' if value == 'active' else '⚪'} "
+                      f"<code>{esc(unit)}</code> · {esc(value)}"
+                      for unit, value in status["units"].items()]
+        lines += ["", f"<i>{esc(t(status['note']))}</i>"]
+        if status["refusal"]:
+            lines += ["", "🟡 " + esc(status["refusal"])]
+        return lines, status
+
 
     def _pending_system(self, tool_id, params=None):
         """A one-time in-memory confirmation token. Callback data is
@@ -872,37 +1107,6 @@ class Panel:
         self._system_pending[token] = (tool_id, dict(params or {}), now)
         return token
 
-    def system_tools_screen(self, notice=None):
-        state = self.state()
-        lines = [f"🛠 <b>{esc(t('System & Tools'))}</b>",
-                 f"<i>{esc(state['domain'])} · "
-                 f"{esc(t("the terminal menu's 19 options, in the same order"))}</i>"]
-        if notice:
-            lines += ["", notice]
-        rows = []
-        job = self.mg.latest_system_job()
-        if job:
-            lines += ["", f"{'⏳' if job['state'] == 'running' else '🧾'} "
-                          f"{esc(t(job['label']))}: "
-                          f"<b>{esc(t(job['state']))}</b>"]
-            rows.append([btn("🧾 " + t("Job status / result"),
-                             f"st|job|{job['id']}")])
-        for number, (tid, label, hint, _kind) in enumerate(
-                self.mg.SYSTEM_TOOLS, 1):
-            rows.append([btn(f"{number}. {t(label)}"
-                             + (f" · {t(hint)}" if hint else ""),
-                             f"st|{tid}")])
-        rows.append([btn(t("⬅️ Main menu"), "menu")])
-        return fit(lines), kb(*rows)
-
-    def _system_read(self, tool_id, text, extra=()):
-        lines = [self._system_title(tool_id), ""] + list(extra)
-        if extra:
-            lines.append("")
-        lines += self._pre_lines(text)
-        return fit(lines), self._system_rows(
-            [btn(t("🔄 Refresh"), f"st|{tool_id}")])
-
     def _system_confirm(self, tool_id, params=None, extra=(), yes=None):
         mg = self.mg
         lines = [self._system_title(tool_id), "",
@@ -910,9 +1114,9 @@ class Panel:
         lines += list(extra)
         lines += ["", f"<i>{esc(t('This runs as a detached job on the server, so a panel restart cannot stop it halfway. The result stays in System & Tools.'))}</i>"]
         token = self._pending_system(tool_id, params)
-        return fit(lines), kb([btn(yes or "✅ " + t("Yes"),
-                                   f"st|confirm|{token}")],
-                              [btn(t("✖️ Cancel"), "system")])
+        return fit(lines), self._system_rows(
+            tool_id, [btn(yes or "✅ " + t("Yes"),
+                          f"st|confirm|{token}")])
 
     def system_job_screen(self, job_id, secret=False):
         self.refresh_language()
@@ -922,14 +1126,17 @@ class Panel:
                  "interrupted": "🟡"}
         lines = [f"{icons.get(record['state'], '🧾')} "
                  f"<b>{esc(t(record['label']))}</b>", "",
-                 f"{esc(t('State:'))} <b>{esc(t(record['state']))}</b> · "
-                 f"{record['elapsed']}s"]
+                 self._kv_line(t('State:'), t(record["state"])),
+                 self._kv_line(t('Elapsed'), f"{record['elapsed']}s")]
         if record.get("error"):
-            lines += ["", esc(record["error"])]
+            lines += ["", "🟡 " + esc(record["error"])]
         if record.get("log_tail"):
-            lines += [""] + self._pre_lines(record["log_tail"][-2600:])
+            # A log is a log: labelled, truncated, in <pre> on purpose.
+            lines += ["", f"<b>{esc(t('Result') if secret else t('Log tail'))}</b>"]
+            lines += self._pre_lines(record["log_tail"][-2600:])
         kind = "secret" if secret else "job"
         return fit(lines), self._system_rows(
+            record["tool"],
             [btn(t("🔄 Refresh"), f"st|{kind}|{job_id}")])
 
     def _start_system_job(self, tool_id, params=None):
@@ -944,32 +1151,48 @@ class Panel:
                     kb())
         return self.system_job_screen(record["id"])
 
+    def _update_screen(self, previous=False):
+        """A check, or the previous releases. Callback data is only the
+        action and the version -- short ASCII in every language, RTL
+        included; manage.py resolves and re-checks the rest."""
+        mg = self.mg
+        status = mg.update_status(self.state())
+        marker = status["installed"]
+        lines = [self._system_title("update-script"), "",
+                 f"{esc(t('Installed version'))}: "
+                 f"<b>{esc(marker['version'] if marker else t('unknown'))}</b>",
+                 "", esc(mg.update_status_message(status))]
+        rows = []
+        if status["state"] != "error" and previous:
+            if status["previous"]:
+                lines += ["", "🟡 " + esc(mg.rollback_warning())]
+                rows = [[btn(f"{mg.release_action_label('rollback', e['version'])} · {e['released']}",
+                             f"st|update-script|rollback|{e['version']}")]
+                        for e in reversed(status["previous"])]
+            else:
+                lines += ["", esc(t('No previous versions are available.'))]
+        elif status["state"] != "error":
+            rows = [[btn(f"{offer['label']} · {offer['released']}",
+                         f"st|update-script|{offer['action']}|"
+                         f"{offer['version']}")]
+                    for offer in mg.update_actions(status)]
+            rows.append([btn("↩️ " + t("Previous versions"),
+                             "st|update-script|previous")])
+        return fit(lines), self._system_rows("update-script", *rows)
+
     def system_tool_screen(self, tool_id, notice=None):
         mg, state = self.mg, self.state()
         if tool_id == "service-status":
-            states = mg._service_states(state)
-            icons = {"green": "🟢", "amber": "🟡", "red": "🔴", None: "⚪"}
-            dots = [" ".join(f"{icons[v]} {esc(k)}"
-                             for k, v in states.items())] if states else []
-            _r, text = self._capture(mg.service_status)
-            return self._system_read(tool_id, text, dots)
+            return fit(self._service_status_lines(state)), self._system_rows(
+                tool_id, [btn(t("🔄 Refresh"), "st|service-status")])
         if tool_id == "ports":
             return self.ports_screen()
         if tool_id == "system-information":
-            _r, text = self._capture(mg.system_info, state)
-            return self._system_read(tool_id, text)
+            return fit(self._system_info_lines(state)), self._system_rows(
+                tool_id, [btn(t("🔄 Refresh"), "st|system-information")])
         if tool_id == "bandwidth":
-            extra = []
-            traffic = mg._vnstat_totals()
-            if traffic:
-                extra = [t("📊 Today ↓ {down} · ↑ {up}",
-                           down=esc(mg.format_bytes(traffic[0])),
-                           up=esc(mg.format_bytes(traffic[1]))),
-                         t("📅 Month ↓ {down} · ↑ {up}",
-                           down=esc(mg.format_bytes(traffic[2])),
-                           up=esc(mg.format_bytes(traffic[3])))]
-            _r, text = self._capture(mg.bandwidth)
-            return self._system_read(tool_id, text, extra)
+            return fit(self._bandwidth_lines()), self._system_rows(
+                tool_id, [btn(t("🔄 Refresh"), "st|bandwidth")])
         if tool_id == "speedtest":
             return self.speedtest_screen()
         if tool_id == "speedtest-history":
@@ -981,69 +1204,74 @@ class Panel:
                      f"{esc(t('Current domain:'))} <b>{esc(state['domain'])}</b>", "",
                      esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id]))]
             return fit(lines), self._system_rows(
-                [btn("🌐 " + t("Enter the new domain"), "st|change-domain|form")])
+                tool_id, [btn("🌐 " + t("Enter the new domain"), "st|change-domain|form")])
         if tool_id in ("fix-tls-certificate", "renew-tls-certificate"):
             days = mg._cert_days()
+            icon = ("⚪" if days is None else
+                    "🟢" if days > 14 else "🟡" if days >= 0 else "🔴")
             return self._system_confirm(tool_id, extra=[
-                "", f"{esc(t('Domain'))}: <b>{esc(state['domain'])}</b>",
-                esc(t("Certificate")) + ": "
-                + (esc(t("unknown")) if days is None
-                   else esc(t("{p0} day(s) left", p0=days)))])
+                "", self._kv_line(t('Domain'), state["domain"], code=True),
+                f"{icon} " + self._kv_line(
+                    t("Certificate"),
+                    t("unknown") if days is None
+                    else t("{p0} day(s) left", p0=days))])
         if tool_id == "cloudflare-dns":
             lines = [self._system_title(tool_id), "",
                      f"{esc(t('Record:'))} <b>{esc(state['domain'])}</b> "
                      f"A, {esc(t('DNS only'))}",
                      "", esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id])), "",
-                     f"<i>{esc(t("The token transits Telegram. Your message is deleted as soon as it arrives, but deletion does not un-send it from Telegram's servers, so a scoped, short-lived token is the honest choice."))}</i>"]
+                     "🟡 " + f"<i>{esc(t("The token transits Telegram. Your message is deleted as soon as it arrives, but deletion does not un-send it from Telegram's servers, so a scoped, short-lived token is the honest choice."))}</i>"]
             return fit(lines), self._system_rows(
-                [btn("🔑 " + t("Enter the token"), "st|cloudflare-dns|form")])
+                tool_id, [btn("🔑 " + t("Enter the token"), "st|cloudflare-dns|form")])
         if tool_id in ("restart-services", "clear-cache", "clear-logs"):
             extra = (["", f"<i>{esc(t('The bot itself stays up.'))}</i>"]
                      if tool_id == "restart-services" else [])
             return self._system_confirm(tool_id, extra=extra)
         if tool_id == "speed-limit":
-            _r, text = self._capture(mg.limit_speed, state, "status")
             lines = [self._system_title(tool_id)]
             if notice:
                 lines += ["", notice]
-            lines += ["", esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id])), ""]
-            lines += self._pre_lines(text)
+            lines += [""] + self._speed_limit_lines(state)
+            lines += ["", f"<i>{esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id]))}</i>"]
             return fit(lines), self._system_rows(
-                [btn("🐢 " + t("Set a limit"), "st|speed-limit|form"),
+                tool_id, [btn("🐢 " + t("Set a limit"), "st|speed-limit|form"),
                  btn("🚀 " + t("Clear"), "st|speed-limit|clear")])
         if tool_id == "autokill-multi-login":
-            try:
-                _r, text = self._capture(mg.autokill_settings, "status")
-            except Exception as exc:
-                text = str(exc)
             lines = [self._system_title(tool_id)]
             if notice:
                 lines += ["", notice]
-            lines += ["", esc(t(mg.AUTOKILL_NOTE)), ""]
-            lines += self._pre_lines(text)
+            lines += [""] + self._autokill_lines()
+            lines += ["", f"<i>{esc(t(mg.AUTOKILL_NOTE))}</i>"]
             return fit(lines), self._system_rows(
-                [btn("🟢 " + t("Enable"), "st|autokill-multi-login|enable"),
+                tool_id, [btn("🟢 " + t("Enable"), "st|autokill-multi-login|enable"),
                  btn("🔴 " + t("Disable"), "st|autokill-multi-login|disable")])
         if tool_id == "slowdns":
-            _r, text = self._capture(mg.slowdns, state, "status")
-            lines = [self._system_title(tool_id), ""] + self._pre_lines(text)
-            return fit(lines), self._system_rows(
-                [btn("🛠 " + t("Setup"), "st|slowdns|setup")])
+            styled, status = self._slowdns_lines(state)
+            lines = [self._system_title(tool_id), ""] + styled
+            rows = ([[btn("🛠 " + t("Setup"), "st|slowdns|setup")]]
+                    if status["setup_possible"] else [])
+            return fit(lines), self._system_rows(tool_id, *rows)
         if tool_id == "update-script":
+            # Nothing is fetched here: the marker and two buttons.
+            marker = mg.installed_version()
             lines = [self._system_title(tool_id), "",
-                     esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id])), "",
-                     f"<i>{esc(t('Downloading changes nothing. If you then type RUN, expect this bot to go quiet at the end and come back on the new code.'))}</i>"]
+                     f"{esc(t('Installed version'))}: "
+                     f"<b>{esc(marker['version'] if marker else t('unknown'))}</b>",
+                     "", esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id]))]
             return fit(lines), self._system_rows(
-                [btn("⬇️ " + t("Download only"), "st|update-script|download")])
+                tool_id, [btn("⬇️ " + t("Check for updates"),
+                     "st|update-script|check")],
+                [btn("↩️ " + t("Previous versions"),
+                     "st|update-script|previous")])
         if tool_id == "uninstall":
             lines = [self._system_title(tool_id), "",
-                     esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id])), "",
+                     "🟡 " + esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id])), "",
                      f"<b>{esc(t('This bot will stop. There will be no completion message.'))}</b>",
                      f"{esc(t('Log afterwards:'))} "
                      f"<code>{esc(mg.UNINSTALL_LOG_PATH)}"
                      f"</code>"]
             return fit(lines), self._system_rows(
-                [btn("💾 " + t("Backup first"), "backup")],
+                tool_id, [btn("💾 " + t("Backup first"), "backup")],
                 [btn("🗑 " + t("Uninstall") + "…", "st|uninstall|form")])
         raise ValueError(t("that button is out of date — tap /menu"))
 
@@ -1068,6 +1296,8 @@ class Panel:
                         f"<i>{esc(t('1–32 characters of A-Za-z0-9._- · your message is deleted after you send it.'))}</i>",
             "run": t("Type <b>RUN</b> to install that exact file, or "
                      "anything else to cancel."),
+            "rollback": t("Type <b>ROLLBACK</b> to install that exact "
+                          "file, or anything else to cancel."),
             "delete": t("Type <b>DELETE</b> to go ahead, or anything "
                         "else to cancel."),
         }
@@ -1077,7 +1307,7 @@ class Panel:
         if error:
             lines += [f"🟡 {esc(error)}", ""]
         lines.append(prompts[step])
-        return fit(lines), kb([btn(t("✖️ Cancel"), "system")])
+        return fit(lines), self._system_rows(tool_id)
 
     def _advance_system_flow(self, flow, text):
         mg, tool_id, step = self.mg, flow["tool"], flow["step"]
@@ -1123,24 +1353,54 @@ class Panel:
                     lambda password=text: mg.slowdns(
                         mg.load_state(), "setup", ns=ns, password=password))
                 return self.system_job_screen(record["id"], secret=True), True
-            if step == "run":
-                if text != "RUN":
-                    return self.system_tools_screen(
-                        "✖️ " + esc(t("Update cancelled; the download was not run."))), True
+            if step in ("run", "rollback"):
+                # Exact English words; the sentence around them is not.
+                if text != ("ROLLBACK" if step == "rollback" else "RUN"):
+                    return self.system_group_screen(
+                        self.mg.system_tool_group(tool_id)[0],
+                        "✖️ " + esc(t("Rollback cancelled; the download was not run.")
+                                    if step == "rollback" else
+                                    t("Update cancelled; the download was not run."))), True
                 return self._start_system_job(
                     tool_id, {"sha256": flow["data"]["sha256"]}), True
             if step == "delete":
                 if text != "DELETE":
-                    return self.system_tools_screen(
+                    return self.system_group_screen(
+                        self.mg.system_tool_group(tool_id)[0],
                         "✖️ " + esc(t("Uninstall cancelled."))), True
                 return self._start_system_job(tool_id), True
         except Exception as exc:
             # A job refusal or a bad secret is not a step to re-ask with
             # the secret still in hand; validation errors are.
-            if step in ("token", "password", "run", "delete"):
+            if step in ("token", "password", "run", "rollback", "delete"):
                 raise
             return self._system_flow_screen(flow, str(exc)), False
         raise ValueError(t("that button is out of date — tap /menu"))
+
+    def _system_back(self, data=None, flow=None):
+        """The exact group callback an error should go back to, or None."""
+        tools = {"ports": "ports", "quic": "quic-block",
+                 "speedtest": "speedtest"}
+        try:
+            if flow and flow.get("type") == "system":
+                return (f"st|g|"
+                        f"{self.mg.system_tool_group(flow['tool'])[0]}")
+            parts = str(data or "").split("|")
+            if parts[0] in tools:
+                tool = tools[parts[0]]
+                return f"st|g|{self.mg.system_tool_group(tool)[0]}"
+            if parts[0] == "system":
+                return "system"
+            if parts[0] != "st" or len(parts) < 2:
+                return None
+            if parts[1] == "g":
+                return (f"st|g|{parts[2]}" if len(parts) > 2
+                        and parts[2] in ("1", "2", "3", "4") else "system")
+            if parts[1] in ("job", "secret", "confirm"):
+                return "system"
+            return f"st|g|{self.mg.system_tool_group(parts[1])[0]}"
+        except Exception:
+            return "system" if str(data or "").startswith("st|") else None
 
     def _system_callback(self, parts):
         """(screen, flow-or-None, clear-flow) for st|… callbacks."""
@@ -1148,6 +1408,11 @@ class Panel:
         if len(parts) < 2:
             return self.system_tools_screen(), None, False
         what = parts[1]
+        if what == "g":
+            # An old or hand-typed group button lands on the index.
+            if len(parts) > 2 and parts[2] in ("1", "2", "3", "4"):
+                return self.system_group_screen(int(parts[2])), None, True
+            return self.system_tools_screen(), None, True
         if what in ("job", "secret") and len(parts) > 2:
             return (self.system_job_screen(parts[2],
                                            secret=what == "secret"),
@@ -1172,10 +1437,11 @@ class Panel:
             flow = self._system_flow(tool_id, "mbps")
             return self._system_flow_screen(flow), flow, False
         if tool_id == "speed-limit" and sub == "clear":
-            return (fit([self._system_title(tool_id), "",
-                         esc(t("Clear the whole-interface speed limit?"))]),
-                    kb([btn("✅ " + t("Yes"), "st|speed-limit|clearyes")],
-                       [btn(t("✖️ Cancel"), "system")])), None, False
+            screen = (fit([self._system_title(tool_id), "",
+                           esc(t("Clear the whole-interface speed limit?"))]),
+                      self._system_rows(tool_id, [btn(
+                          "✅ " + t("Yes"), "st|speed-limit|clearyes")]))
+            return screen, None, False
         if tool_id == "speed-limit" and sub == "clearyes":
             with mg.system_mutation_lock():
                 _r, out = self._capture(mg.limit_speed, self.state(),
@@ -1184,11 +1450,13 @@ class Panel:
                                             f"✅ {esc(out.strip())}"),
                     None, True)
         if tool_id == "autokill-multi-login" and sub == "disable":
-            return (fit([self._system_title(tool_id), "",
-                         esc(t(mg.AUTOKILL_NOTE)), "",
-                         f"<b>{esc(t('Disable the whole enforce timer?'))}</b>"]),
-                    kb([btn("✅ " + t("Yes"), "st|autokill-multi-login|disableyes")],
-                       [btn(t("✖️ Cancel"), "system")])), None, False
+            screen = (fit([self._system_title(tool_id), "",
+                           esc(t(mg.AUTOKILL_NOTE)), "",
+                           f"<b>{esc(t('Disable the whole enforce timer?'))}</b>"]),
+                      self._system_rows(tool_id, [btn(
+                          "✅ " + t("Yes"),
+                          "st|autokill-multi-login|disableyes")]))
+            return screen, None, False
         if tool_id == "autokill-multi-login" and sub in ("enable",
                                                          "disableyes"):
             action = "enable" if sub == "enable" else "disable"
@@ -1203,18 +1471,27 @@ class Panel:
                 # The same refusal the terminal gives, from the backend.
                 return (fit([self._system_title(tool_id), "",
                              f"🟡 {esc(status['refusal'])}"]),
-                        self._system_rows()), None, False
+                        self._system_rows(tool_id)), None, False
             flow = self._system_flow(tool_id, "ns")
             return self._system_flow_screen(flow), flow, False
-        if tool_id == "update-script" and sub == "download":
-            info = mg.download_update()
-            heading = (f"{esc(t('Downloaded'))} "
+        if tool_id == "update-script" and sub in ("check", "previous"):
+            return self._update_screen(previous=sub == "previous"), None, False
+        if tool_id == "update-script" and sub in ("update", "repair",
+                                                  "rollback") \
+                and len(parts) > 3:
+            # A version and an action only; the hash stays server-side
+            # in the flow, never in callback data.
+            info = mg.download_release(parts[3], sub, self.state())
+            heading = (f"<b>{esc(mg.release_action_label(sub, info['version']))}</b>\n"
+                       f"{esc(t('Downloaded'))} "
                        f"<code>{esc(info['url'])}</code>\n"
                        f"{esc(t('{p0} bytes · SHA-256', p0=info['bytes']))}\n"
                        f"<code>{esc(info['sha256'])}</code>\n"
-                       f"<i>{esc(t('Nothing has run. Installing reruns the installer, keeps accounts, restarts most services, and this bot goes quiet at the end before returning on the new code.'))}</i>")
+                       + (esc(mg.rollback_warning()) + "\n"
+                          if sub == "rollback" else "")
+                       + f"<i>{esc(t('Nothing has run. Installing reruns the installer, keeps accounts, restarts most services, and this bot goes quiet at the end before returning on the new code.'))}</i>")
             flow = self._system_flow(
-                tool_id, "run",
+                tool_id, "rollback" if sub == "rollback" else "run",
                 {"sha256": info["sha256"], "heading": heading})
             return self._system_flow_screen(flow), flow, False
         if tool_id == "uninstall" and sub == "form":
@@ -1370,9 +1647,7 @@ class Panel:
             rows.append([btn(t("🔄 Run again") if result
                              else t("▶️ Start Speedtest"), "speedtest|run")])
         rows.append([btn("🕘 7. " + t("Speedtest history"), "speedtest|history|0")])
-        rows.append([btn("⬅️ " + t("System & Tools"), "system"),
-                     btn(t("⚡ Main menu"), "menu")])
-        return fit(lines), kb(*rows)
+        return fit(lines), self._system_rows("speedtest", *rows)
 
     def speedtest_history_screen(self, page=0):
         """Earlier tests, newest first, ten a page (20 kept)."""
@@ -1423,9 +1698,8 @@ class Panel:
         buttons = [nav] if nav else []
         if getattr(self.mg, "run_speedtest", None) is not None:
             buttons.append([btn(t("▶️ Start Speedtest"), "speedtest|run")])
-        buttons.append([btn(t("🚀 Speedtest"), "speedtest"),
-                        btn(t("⚡ Main menu"), "menu")])
-        return fit(lines), kb(*buttons)
+        buttons.append([btn(t("🚀 Speedtest"), "speedtest")])
+        return fit(lines), self._system_rows("speedtest-history", *buttons)
 
     def speedtest_running_screen(self):
         # No buttons on purpose: this message is edited into the result,
@@ -1498,9 +1772,8 @@ class Panel:
                      "<i>No result was cached from this attempt; "
                      "the previous one, if any, is untouched.</i>",
                      error=esc(message))
-        return (body, kb([btn(t("🚀 Speedtest"), "speedtest")],
-                         [btn("⬅️ " + t("System & Tools"), "system"),
-                          btn(t("⚡ Main menu"), "menu")]))
+        return (body, self._system_rows(
+            "speedtest", [btn(t("🚀 Speedtest"), "speedtest")]))
 
     # -- online / expired --------------------------------------------------
 
@@ -2798,12 +3071,14 @@ class Telegram:
                 return self.send(chat_id, screen)   # deleted / too old
             raise
 
-    def error_screen(self, exc):
+    def error_screen(self, exc, back=None):
         if self.panel is not None:
             self.panel.refresh_language()
+        rows = ([btn(t("⬅️ Back"), back), btn(t("⚡ Main menu"), "menu")]
+                if back else [btn(t("⚡ Main menu"), "menu")])
         return (t("🟡 <b>That did not work</b>\n\n{error}",
                   error=esc(self._scrub(exc))),
-                kb([btn(t("⚡ Main menu"), "menu")]))
+                kb(rows))
 
     def set_commands(self):
         """Typed-command descriptions in the current global language.
@@ -2941,7 +3216,10 @@ class Telegram:
                     with contextlib.suppress(Exception):
                         self.set_commands()
             except Exception as exc:
-                screen, flow, clear = self.error_screen(exc), None, True
+                screen, flow, clear = (
+                    self.error_screen(
+                        exc, self.panel._system_back(callback.get("data"))),
+                    None, True)
             # Answered after the work so Refresh can toast; an unchanged
             # card is swallowed in edit(), so the toast is the feedback.
             answer = {"callback_query_id": callback.get("id")}
@@ -2983,7 +3261,9 @@ class Telegram:
             try:
                 screen, finished = self.panel.advance_flow(flow, text)
             except Exception as exc:
-                screen, finished = self.error_screen(exc), True
+                screen, finished = (
+                    self.error_screen(
+                        exc, self.panel._system_back(flow=flow)), True)
             if finished:
                 self.flows.pop(key, None)
             self.send(chat_id, screen)
@@ -2994,7 +3274,8 @@ class Telegram:
         try:
             screen = self.panel.handle_command(command, args)
         except Exception as exc:
-            screen = self.error_screen(exc)
+            screen = self.error_screen(
+                exc, self.panel._system_back(command))
         self.send(chat_id, screen)
 
     def poll(self, admins):

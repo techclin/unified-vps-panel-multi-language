@@ -5,6 +5,7 @@ Nothing here restarts, updates, uninstalls, touches TLS or talks to a
 network. The one real child process is `python3 -c print(...)`, to prove
 a detached job's log captures child output as well as manage.py's own.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -75,8 +76,44 @@ def fake_backends(mg):
             "udp53_listening": True, "units": {}, "setup_possible": False,
             "refusal": "UDP 53 is the Hysteria/DNSTT multiplexer",
             "note": mg.SLOWDNS_NOTE}
+    info = {"domain": "example.com", "version": "1.0.0",
+            "os": "Ubuntu 22.04", "kernel": "6.8", "machine": "x86_64",
+            "ram_total": 2**30, "ram_available": 2**29, "swap": 0,
+            "disk_used": 2**30, "disk_total": 2**34, "disk_free": 2**33,
+            "uptime": "2d 3h", "load": (0.1, 0.2, 0.3), "cert_days": 42,
+            "accounts": {"ssh": 2, "xray": 3, "hysteria": 1,
+                         "disabled": 0},
+            "tcp_listening": [22, 443], "tcp_missing": [],
+            "udp_listening": [53, 443], "hysteria_unit": "active",
+            "hysteria_udp443": True, "udp53_unit": "active",
+            "dnstt_unit": "inactive", "dnstt_domain": "",
+            "hopping": "20000-50000", "web_url": "https://example.com:2083",
+            "web_configured": True, "web_unit": "active",
+            "web_port": 2083, "web_listening": True}
     patches = [
         mock.patch.object(mg, "_service_states", return_value={"Xray": "green"}),
+        mock.patch.object(mg, "service_status_data", return_value={
+            "services": [{"label": "Xray", "state": "green"},
+                         {"label": "SSH", "state": "red"},
+                         {"label": "Nginx", "state": "amber"}],
+            "optional": [{"label": "DNSTT", "state": None},
+                         {"label": "SlowDNS", "state": "green"}]}),
+        mock.patch.object(mg, "ports_status", return_value=[
+            {"proto": "tcp", "ports": "22", "what": "OpenSSH",
+             "mark": "up", "level": "green", "loopback": False},
+            {"proto": "udp", "ports": "443", "what": "Hysteria2",
+             "mark": "off", "level": "red", "loopback": False},
+            {"proto": "tcp", "ports": "10085", "what": "Xray API",
+             "mark": "up", "level": "green", "loopback": True}]),
+        mock.patch.object(mg, "system_info_data", return_value=info),
+        mock.patch.object(mg, "bandwidth_data", return_value={
+            "totals": (2**20, 2**19, 2**30, 2**29), "vnstat": True,
+            "interfaces": [{"name": "eth0", "received": 2**20,
+                            "sent": 2**19}]}),
+        mock.patch.object(mg, "autokill_status", return_value={
+            "unit": "vps-autoscript-enforce.timer", "enabled": True,
+            "active": True}),
+        mock.patch.object(mg, "default_interface", return_value="eth0"),
         mock.patch.object(mg, "service_status", printer("xray active")),
         mock.patch.object(mg, "ports_report",
                           printer("tcp 443 HAProxy  [up]")),
@@ -262,21 +299,49 @@ class JobRunner(Base):
                 pass
 
     def test_update_two_step_same_file_and_bot_restart(self):
-        script = b"#!/bin/bash\n# unified-vps-panel vps-autoscript\n" \
-            + b"# padding\n" * 200
+        # A fake released list and a fake installer: the exact-commit
+        # download is hash-checked, then that same file is what runs.
+        script = ("#!/bin/bash\n"
+                  'SCRIPT_EDITION="unified-vps-panel-multi-language"\n'
+                  'SCRIPT_VERSION="1.1.0"\n'
+                  + "# padding\n" * 200).encode()
+        digest = hashlib.sha256(script).hexdigest()
+        commit = "b" * 40
+        manifest = {"edition": manage.EDITION, "versions": [
+            {"version": "1.0.0", "commit": "a" * 40,
+             "installer_sha256": "c" * 64, "released": "2026-01-01",
+             "state_version": 2},
+            {"version": "1.1.0", "commit": commit,
+             "installer_sha256": digest, "released": "2026-02-01",
+             "state_version": 2}]}
+        pathlib.Path(manage.VERSION_FILE).write_text(json.dumps(
+            {"edition": manage.EDITION, "version": "1.0.0",
+             "installer_sha256": "c" * 64,
+             "installed_at": "2026-01-01T00:00:00Z"}))
+        self.addCleanup(lambda: pathlib.Path(
+            manage.VERSION_FILE).unlink(missing_ok=True))
         response = mock.MagicMock()
         response.read.return_value = script
         response.__enter__ = lambda s: s
         response.__exit__ = lambda *a: False
         with mock.patch.object(manage.urllib.request, "urlopen",
-                               return_value=response):
-            info = manage.download_update()
+                               return_value=response) as urlopen:
+            info = manage.download_release(
+                "1.1.0", "update", manage.load_state(),
+                manifest=manifest)
+        self.assertEqual(urlopen.call_args[0][0],
+                         f"{manage.REPO_RAW_BASE}/{commit}/install.sh")
         self.assertIn(manage.SYSTEM_JOBS_DIR, info["path"])
-        with mock.patch.object(manage, "system_run") as run, \
+        with mock.patch.object(manage, "backup",
+                               return_value="/root/backup.json"), \
+                mock.patch.object(manage, "system_run") as run, \
                 mock.patch.object(manage, "_unit_active", return_value=True):
             manage.run_update(manage.load_state(), info["sha256"])
         self.assertEqual(run.call_args_list[0][0][0][:2],
                          ["bash", info["path"]])
+        self.assertEqual(
+            run.call_args_list[0][1]["env"]["VPS_AUTOSCRIPT_RAW"],
+            f"{manage.REPO_RAW_BASE}/{commit}")
         self.assertIn("vps-autoscript-telegram",
                       run.call_args_list[1][0][0])
         pathlib.Path(info["path"]).write_bytes(b"tampered")
@@ -309,18 +374,33 @@ class TelegramPanel(Base):
         self.panel = telegram.Panel(mg=manage)
 
     def test_hub_lists_19_in_order_callbacks_fit(self):
+        # Short index, then the exact 19 across four groups.
         screen = self.panel.system_tools_screen()
-        tool_buttons = [b for b in buttons(screen)
-                        if b.get("callback_data", "").startswith("st|")]
-        self.assertEqual([b["callback_data"][3:] for b in tool_buttons],
-                         [t for t, _l, _h in EXPECTED])
-        for number, (button, (_t, label, hint)) in enumerate(
-                zip(tool_buttons, EXPECTED), 1):
-            self.assertTrue(button["text"].startswith(f"{number}. {label}"))
-            if hint:
-                self.assertIn(hint, button["text"])
-        for b in buttons(screen):
-            self.assertLessEqual(len(b.get("callback_data", "").encode()), 64)
+        self.assertEqual([b["callback_data"] for b in buttons(screen)],
+                         ["st|g|1", "st|g|2", "st|g|3", "st|g|4", "menu"])
+        seen = []
+        for number, (_gid, _label, first, last) in enumerate(
+                manage.SYSTEM_TOOL_GROUPS, 1):
+            group = self.panel.system_group_screen(number)
+            self.assertIn(f"{number}/4", group[0])
+            rows = group[1]["inline_keyboard"]
+            tool_buttons = [r[0] for r in rows[:last - first + 1]]
+            seen += [b["callback_data"][3:] for b in tool_buttons]
+            for n, button in zip(range(first, last + 1), tool_buttons):
+                _t, label, hint = EXPECTED[n - 1]
+                self.assertTrue(button["text"].startswith(f"{n}. {label}"))
+                if hint:
+                    self.assertIn(hint, button["text"])
+            self.assertEqual([b["callback_data"] for b in rows[-2]],
+                             [f"st|g|{(number - 2) % 4 + 1}",
+                              f"st|g|{number % 4 + 1}"])
+            self.assertEqual([b["callback_data"] for b in rows[-1]],
+                             ["system", "menu"])
+            for b in buttons(group):
+                self.assertLessEqual(
+                    len(b.get("callback_data", "").encode()), 64)
+                b["callback_data"].encode("ascii")
+        self.assertEqual(seen, [t for t, _l, _h in EXPECTED])
 
     def test_every_tool_screen_opens_on_shared_backend(self):
         for tid, _label, _hint in EXPECTED:
@@ -332,8 +412,9 @@ class TelegramPanel(Base):
 
     def test_confirm_cancel_and_one_time_token(self):
         screen = self.panel.system_tool_screen("restart-services")
-        self.assertIn("system", [b.get("callback_data")
-                                 for b in buttons(screen)])
+        self.assertEqual([b.get("callback_data")
+                          for b in screen[1]["inline_keyboard"][-1]],
+                         ["st|g|1", "menu"])
         token = [b["callback_data"] for b in buttons(screen)
                  if b.get("callback_data", "").startswith("st|confirm|")][0]
         record = {"id": "c" * 16, "tool": "restart-services",
@@ -425,12 +506,21 @@ class WebPanel(Base):
 
     def test_hub_lists_19_in_order(self):
         html = web.system_page(self.session, self.state)
-        found = re.findall(r"<h2>(\d+)\. ([^<]+)</h2>", html)
-        self.assertEqual(found, [(str(i), label) for i, (_t, label, _h)
-                                 in enumerate(EXPECTED, 1)])
-        for _t, _l, hint in EXPECTED:
-            if hint:
-                self.assertIn(hint, html)
+        for _gid, label, _f, _l in web.manage.SYSTEM_TOOL_GROUPS:
+            self.assertIn(label.replace("&", "&amp;"), html)
+        self.assertNotIn("/system/tools/", html)
+        seen = []
+        for number in range(1, 5):
+            page = web.system_group_page(self.session, self.state, number)
+            self.assertIn(f"{number}/4", page)
+            found = re.findall(r"<h2>(\d+)\. ([^<]+)</h2>", page)
+            seen += found
+            self.assertIn(web._system_group_url((number - 2) % 4 + 1), page)
+            self.assertIn(web._system_group_url(number % 4 + 1), page)
+            self.assertIn('href="/system"', page)
+            self.assertIn('href="/"', page)
+        self.assertEqual(seen, [(str(i), label) for i, (_t, label, _h)
+                                in enumerate(EXPECTED, 1)])
 
     def test_every_tool_page_and_quic_moved(self):
         for tid, _label, _hint in EXPECTED:
@@ -541,6 +631,211 @@ def switch_language(code):
     web.manage.load_state()
 
 
+class GroupedPanels(Base):
+    """Four groups, exact Back and styled results on every panel."""
+
+    def setUp(self):
+        super().setUp()
+        switch_language("en")
+        self.patches = fake_backends(manage) + fake_backends(web.manage)
+        self.addCleanup(lambda: [p.stop() for p in self.patches])
+        self.addCleanup(switch_language, "en")
+        self.panel = telegram.Panel(mg=manage)
+        self.session = {"username": "admin", "csrf": "csrf-token",
+                        "flash": []}
+        self.state = manage.load_state()
+
+    def test_groups_cover_19_once(self):
+        self.assertEqual(
+            [(g, f, l) for g, _n, f, l in manage.SYSTEM_TOOL_GROUPS],
+            [("status-performance", 1, 7), ("domain-tls", 8, 11),
+             ("maintenance-controls", 12, 17), ("script-danger", 18, 19)])
+        seen = [tid for n in range(1, 5)
+                for _n, tid, *_r in manage.system_group_tools(n)]
+        self.assertEqual(seen, [t for t, _l, _h in EXPECTED])
+        with self.assertRaises(manage.ManageError):
+            manage.system_group("nope")
+
+    def test_telegram_index_job_back_every_option_and_old_callbacks(self):
+        self.assertNotIn("Job status",
+                         str(self.panel.system_tools_screen()))
+        self.job_record()
+        index = self.panel.system_tools_screen()
+        self.assertIn("st|job|" + "a" * 16,
+                      [b["callback_data"] for b in buttons(index)])
+        for tid, _l, _h in EXPECTED:
+            screen = self.panel.system_tool_screen(tid)
+            last = screen[1]["inline_keyboard"][-1]
+            self.assertEqual(
+                [b["callback_data"] for b in last],
+                [f"st|g|{manage.system_tool_group(tid)[0]}", "menu"], tid)
+        # Old long-hub buttons and a hand-typed group still land safely.
+        self.assertIn("3. Ports",
+                      self.panel.handle_callback("st|ports")[0][0])
+        self.assertIn("Status &amp; performance".replace("&amp;", "&"),
+                      str(self.panel.handle_callback("st|g|9")[0]))
+        self.assertEqual(self.panel._system_back("st|slowdns|setup"),
+                         "st|g|3")
+        bot = telegram.Telegram("fake", panel=self.panel)
+        error = bot.error_screen(ValueError("<bad>"), "st|g|3")
+        self.assertIn("&lt;bad&gt;", error[0])
+        self.assertEqual([b["callback_data"] for b in buttons(error)],
+                         ["st|g|3", "menu"])
+
+    def test_styled_fixtures_no_raw_pre_and_escaping(self):
+        reads = ("service-status", "ports", "system-information",
+                 "bandwidth", "speed-limit", "autokill-multi-login",
+                 "slowdns")
+        for tid in reads:
+            self.assertNotIn("<pre>", self.panel.system_tool_screen(tid)[0],
+                             tid)
+            self.assertNotIn(
+                "<pre>", web.system_tool_page(
+                    dict(self.session), web.manage.load_state(), tid), tid)
+        text = self.panel.system_tool_screen("service-status")[0]
+        self.assertLess(text.index("Needs attention"), text.index("Healthy"))
+        self.assertIn("1 healthy · 2 need attention", text)
+        self.assertIn("⚪ DNSTT", text)       # optional, not a failure
+        ports = self.panel.system_tool_screen("ports")[0]
+        for word in ("Public ports", "UDP", "Loopback", "<code>tcp 22"):
+            self.assertIn(word, ports)
+        info = self.panel.system_tool_screen("system-information")[0]
+        self.assertIn("example.com", info)
+        self.assertIn("1.0.0", info)
+        self.assertNotIn("CPU", info)
+        self.assertLess(self.panel.system_tool_screen("bandwidth")[0]
+                        .index("Today"),
+                        self.panel.system_tool_screen("bandwidth")[0]
+                        .index("Interface"))
+        with mock.patch.object(manage, "service_status_data",
+                               return_value={"services": [
+                                   {"label": "<b>X</b>", "state": "green"}],
+                                   "optional": []}):
+            text = self.panel.system_tool_screen("service-status")[0]
+            self.assertIn("All services healthy.", text)
+            self.assertIn("&lt;b&gt;X&lt;/b&gt;", text)
+        with mock.patch.object(manage, "bandwidth_data", return_value={
+                "totals": None, "vnstat": True, "interfaces": []}):
+            self.assertIn("vnstat has no data",
+                          self.panel.system_tool_screen("bandwidth")[0])
+        record = {"id": "a" * 16, "tool": "clear-cache",
+                  "label": "Clear cache", "state": "failed", "elapsed": 3,
+                  "error": "<oops>", "log_tail": "x" * 4000}
+        with mock.patch.object(manage, "system_job", return_value=record):
+            job = self.panel.system_job_screen("a" * 16)
+        self.assertIn("Log tail", job[0])
+        self.assertIn("&lt;oops&gt;", job[0])
+        self.assertLess(len(job[0]), 4096)
+        self.assertEqual([b["callback_data"]
+                          for b in job[1]["inline_keyboard"][-1]],
+                         ["st|g|3", "menu"])
+
+    def _handler(self):
+        handler = object.__new__(web.PanelHandler)
+        handler.result = []
+        handler.redirect = lambda url, extra=(): \
+            handler.result.append(("redirect", url))
+        handler.send_html = lambda text, status=200, extra=(): \
+            handler.result.append(("html", status, text))
+        handler.current_session = lambda: ("t", dict(self.session))
+        return handler
+
+    def test_web_routes_direct_auth_and_exact_back(self):
+        web.set_credentials("admin", "a-long-password")
+        handler = self._handler()
+        for number in range(1, 5):
+            handler.path = web._system_group_url(number)
+            handler.do_GET()
+            self.assertIn(f"{number}/4", handler.result[-1][2])
+        handler.path = "/system/groups/nope"
+        handler.do_GET()
+        self.assertEqual(handler.result[-1][1], 404)
+        handler.path = "/system/tools/slowdns"      # direct URL
+        handler.do_GET()
+        self.assertIn("17. SlowDNS", handler.result[-1][2])
+        handler.current_session = lambda: (
+            "t", dict(self.session, username=None))
+        handler.path = web._system_group_url(1)
+        handler.do_GET()
+        self.assertEqual(handler.result[-1], ("redirect", "/login"))
+        for tid, _l, _h in EXPECTED:
+            page = (web.speedtest_page(dict(self.session),
+                                       web.manage.load_state())
+                    if tid == "speedtest" else
+                    web.system_tool_page(dict(self.session),
+                                         web.manage.load_state(), tid))
+            self.assertIn(
+                f'href="{web._system_group_url(manage.system_tool_group(tid)[0])}"',
+                page, tid)
+            self.assertIn("sysnav", page, tid)
+        confirm = web.system_tool_page(dict(self.session),
+                                       web.manage.load_state(),
+                                       "clear-cache")
+        self.assertIn('href="/system/groups/maintenance-controls"', confirm)
+
+    def _terminal(self, answers):
+        import contextlib, io
+        out = io.StringIO()
+        with mock.patch("builtins.input", side_effect=answers), \
+                contextlib.redirect_stdout(out):
+            manage._system_menu(self.state)
+        return out.getvalue()
+
+    def test_terminal_navigation_eof_ctrl_c_and_exact_group(self):
+        text = self._terminal(["1", "N", "P", "B", "M"])
+        self.assertIn("1/4", text)
+        self.assertIn("2/4", text)
+        text = self._terminal(["1", "p", "n", "b", "m"])   # wraps
+        self.assertIn("4/4", text)
+        self._terminal([EOFError()])                        # EOF: clean
+        self._terminal(["1", KeyboardInterrupt(), "m"])     # Ctrl-C: index
+        text = self._terminal(["1", "8", "b", "m"])
+        self.assertIn("is not on this menu", text)
+        with mock.patch.object(manage, "_terminal_service_status",
+                               lambda state: print("STYLED")):
+            text = self._terminal(["1", "1", "", "b", "m"])
+        self.assertIn("STYLED", text)
+        self.assertGreaterEqual(text.count("1/4"), 2)       # exact group
+        self.job_record()
+        self.assertIn("[J]", "\n".join(manage._system_index_lines(
+            self.state, job=manage.latest_system_job())))
+
+    def test_terminal_narrow_cjk_rtl_and_styled(self):
+        import contextlib, io
+        for code in ("en", "ar", "ur", "hi", "zh-CN", "ja", "ru"):
+            switch_language(code)
+            for width in (40, 60, 80):
+                lines = (manage._system_index_lines(self.state, width)
+                         + [line for n in range(1, 5)
+                            for line in manage._system_group_lines(
+                                self.state, n, width)])
+                for line in lines:
+                    self.assertLessEqual(manage._vlen(line), width,
+                                         (code, width, line))
+        switch_language("en")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            manage._terminal_service_status(self.state)
+            manage._terminal_ports()
+            manage._terminal_system_info(self.state)
+            manage._terminal_bandwidth()
+        text = out.getvalue()
+        for word in ("Needs attention", "Public ports", "example.com",
+                     "1.0.0", "Today"):
+            self.assertIn(word, text)
+
+    def test_representative_languages_styled(self):
+        for code in ("es", "ar", "zh-CN"):
+            switch_language(code)
+            text = self.panel.system_tool_screen("service-status")[0]
+            self.assertIn(manage.t("Needs attention"), text, code)
+            self.assertIn("🟢 Xray", text, code)
+            page = web.system_group_page(dict(self.session),
+                                         web.manage.load_state(), 4)
+            self.assertIn('dir="rtl"' if code == "ar" else 'dir="ltr"',
+                          page, code)
+
+
 class LanguageAlignment(Base):
     """All 19 in every language: translated words, stable machinery."""
 
@@ -572,6 +867,9 @@ class LanguageAlignment(Base):
             if hint:
                 literals.add(hint)
         literals.update(manage.SYSTEM_TOOL_DETAILS.values())
+        literals.update(label for _g, label, _f, _l
+                        in manage.SYSTEM_TOOL_GROUPS)
+        literals.update(row[2] for row in manage.PORT_TABLE)
         literals.update((manage.AUTOKILL_NOTE, manage.SLOWDNS_NOTE,
                          manage.QUIC_NOTE, "running", "done", "failed",
                          "interrupted"))
@@ -595,29 +893,34 @@ class LanguageAlignment(Base):
             switch_language(code)
             t = manage.t
             screen = self.panel.system_tools_screen()
-            tool_buttons = [b for b in buttons(screen)
-                            if b.get("callback_data", "").startswith("st|")]
-            self.assertEqual([b["callback_data"][3:]
-                              for b in tool_buttons],
-                             [x[0] for x in EXPECTED], code)
-            for number, (button, (_t, label, hint)) in enumerate(
-                    zip(tool_buttons, EXPECTED), 1):
-                self.assertTrue(
-                    button["text"].startswith(f"{number}. {t(label)}"),
-                    (code, button["text"]))
-                if hint:
-                    self.assertIn(t(hint), button["text"], code)
-            html = web.system_page(dict(self.session),
-                                   web.manage.load_state())
-            found = re.findall(r"<h2>(\d+)\. ([^<]+)</h2>", html)
-            self.assertEqual(found,
-                             [(str(i), t(label)) for i, (_x, label, _h)
-                              in enumerate(EXPECTED, 1)], code)
-            for tid, _label, _hint in EXPECTED:
-                if tid != "speedtest":
-                    self.assertIn(f"/system/tools/{tid}", html, code)
-            self.assertIn('dir="rtl"' if code == "ar" else 'dir="ltr"',
-                          html, code)
+            self.assertEqual([b["callback_data"] for b in buttons(screen)],
+                             ["st|g|1", "st|g|2", "st|g|3", "st|g|4",
+                              "menu"], code)
+            for _gid, label, _f, _l in manage.SYSTEM_TOOL_GROUPS:
+                self.assertIn(t(label), str(screen), code)
+            seen, web_seen = [], []
+            for number, (_g, _l, first, last) in enumerate(
+                    manage.SYSTEM_TOOL_GROUPS, 1):
+                group = self.panel.system_group_screen(number)
+                rows = group[1]["inline_keyboard"]
+                seen += [r[0]["callback_data"][3:]
+                         for r in rows[:last - first + 1]]
+                for n, row in zip(range(first, last + 1), rows):
+                    _t, label, hint = EXPECTED[n - 1]
+                    self.assertTrue(row[0]["text"].startswith(
+                        f"{n}. {t(label)}"), (code, row[0]["text"]))
+                    if hint:
+                        self.assertIn(t(hint), row[0]["text"], code)
+                page = web.system_group_page(
+                    dict(self.session), web.manage.load_state(), number)
+                web_seen += re.findall(r"<h2>(\d+)\. ([^<]+)</h2>", page)
+                self.assertIn('dir="rtl"' if code == "ar" else 'dir="ltr"',
+                              page, code)
+            self.assertEqual(seen, [x[0] for x in EXPECTED], code)
+            self.assertEqual(
+                web_seen,
+                [(str(i), t(label).replace("&", "&amp;"))
+                 for i, (_x, label, _h) in enumerate(EXPECTED, 1)], code)
             for tid, _label, _hint in EXPECTED:
                 page = (web.speedtest_page(dict(self.session),
                                            web.manage.load_state())
@@ -631,7 +934,9 @@ class LanguageAlignment(Base):
         for code in manage.i18n.LANGUAGE_CODES:
             switch_language(code)
             screen = self.panel.system_tools_screen()
-            for button in buttons(screen):
+            screens = [screen] + [self.panel.system_group_screen(n)
+                                  for n in range(1, 5)]
+            for button in [b for scr in screens for b in buttons(scr)]:
                 data = button.get("callback_data", "")
                 self.assertLessEqual(len(data.encode()), 64, code)
                 data.encode("ascii")   # ids never localise

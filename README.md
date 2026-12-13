@@ -64,6 +64,19 @@ Automation can skip the question: `./install.sh --lang es --domain vpn.example.c
 and no `--lang`, the language is English. A rerun keeps the saved language
 and does not ask again, unless `--lang` is given.
 
+## Versions and updates
+
+This edition is versioned, like the unified panel it translates, and the
+update screens are in all 14 languages too. System & Tools option 18 — in
+the terminal, on Telegram and on the web panel — shows the installed
+version, checks the released versions, updates to the latest, repairs the
+installed version, or rolls back to a previous one. `menu version`,
+`menu update` and `menu rollback` do the same. A release installer is
+fetched from its exact commit and hash-checked before anything runs, and
+a backup is taken first. Rollback keeps accounts, settings and
+certificates, but it is not a snapshot: packages are not downgraded and
+newer files or units may remain. See [CHANGELOG.md](CHANGELOG.md).
+
 ## Honest limits
 
 Our own prompts, menus and messages are translated, but logs and third-party

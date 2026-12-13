@@ -1046,6 +1046,8 @@ h2{font-size:17.5px;margin:0 0 5px;letter-spacing:-.018em}h3{font-size:15px;marg
 .pill.bad{background:rgba(251,94,126,.12);color:#fda4af;border-color:rgba(251,94,126,.3)}
 .pill.dim{background:rgba(130,155,220,.12);color:#a9b7d8;border-color:rgba(159,178,230,.16)}
 .pill.info{background:rgba(34,211,238,.11);color:#67e8f9;border-color:rgba(34,211,238,.3)}
+.pill.warn{background:rgba(251,191,36,.11);color:#fcd34d;border-color:rgba(251,191,36,.3)}
+.sysnav{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}.sysnav .btn{width:100%}
 /* ---- controls ---- */
 .btn,button.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;
  border:1px solid rgba(159,178,230,.22);background:linear-gradient(180deg,rgba(38,50,88,.85),rgba(20,28,54,.9));
@@ -1693,7 +1695,7 @@ def page(session, title, body, active="", state=None, eyebrow="VPS Autoscript",
 <div class="shell">
 <aside class="side">
  <div class="brand"><div class="mark">{icon('logo')}</div>
- <div><b>VPS AUTOSCRIPT</b><small>{t('premium tunnel panel')}</small></div></div>
+ <div><b>VPS AUTOSCRIPT</b><small>{t('premium tunnel panel')}{e(manage._version_suffix())}</small></div></div>
  <div class="navlabel">{t('Overview')}</div><nav class="nav">{''.join(nav)}</nav>
  <div class="navlabel">{t('Protocols')}</div><nav class="nav">{''.join(protos)}</nav>
  <div class="navlabel">{t('Server')}</div><nav class="nav">{''.join(tools)}</nav>
@@ -2341,8 +2343,203 @@ def _system_tool_url(tool_id):
     return "/speedtest" if tool_id == "speedtest" else f"/system/tools/{tool_id}"
 
 
+def _system_group_url(group):
+    return f"/system/groups/{manage.system_group(group)[1]}"
+
+
+def _system_nav(tool_id=None):
+    """[Back][Main menu]: Back is the option's exact group (the index
+    from a group), Main menu the dashboard. A two-column grid, so it
+    stays aligned on a phone and follows dir=rtl by itself."""
+    back = ("/system" if tool_id is None
+            else _system_group_url(manage.system_tool_group(tool_id)[0]))
+    return (f'<div class="sysnav"><a class="btn" href="{e(back)}">'
+            f'{e(t("⬅️ Back"))}</a><a class="btn" href="/">'
+            f'{e(t("⚡ Main menu"))}</a></div>')
+
+
+def _system_group_nav(number):
+    """[Previous][Next] (wrapping, no dead button), then Back/Main."""
+    return (f'<div class="sysnav">'
+            f'<a class="btn" href="{e(_system_group_url((number - 2) % 4 + 1))}">'
+            f'⬅️ {e(t("Previous"))}</a>'
+            f'<a class="btn" href="{e(_system_group_url(number % 4 + 1))}">'
+            f'{e(t("Next"))} ➡️</a></div>' + _system_nav())
+
+
+def _dot(level):
+    return {"green": "🟢", "amber": "🟡", "red": "🔴"}.get(level, "⚪")
+
+
+def _badge(level, label):
+    kind = {"green": "good", "amber": "warn", "red": "bad"}.get(
+        level, "dim")
+    return f'<span class="pill {kind}">{_dot(level)} {e(label)}</span>'
+
+
+def _service_chips(rows):
+    return ('<div class="services">' + "".join(
+        f'<div class="service"><span class="dot {e(s["state"] or "")}">'
+        f'</span>{_dot(s["state"])} {e(s["label"])}</div>' for s in rows)
+        + "</div>")
+
+
+def _service_status_body(state):
+    data = manage.service_status_data(state)
+    healthy = [s for s in data["services"] if s["state"] == "green"]
+    attention = [s for s in data["services"]
+                 if s["state"] in ("amber", "red")]
+    unknown = [s for s in data["services"] if s["state"] is None]
+    body = (f'<div class="card"><p><b>'
+            f'{e(t("{p0} healthy · {p1} need attention", p0=len(healthy), p1=len(attention)))}'
+            f'</b></p><p class="muted">'
+            f'{e(t("Functional checks: units active and key ports listening."))}</p>')
+    if attention:
+        body += (f'<h2 class="section">{e(t("Needs attention"))}</h2>'
+                 + _service_chips(attention))
+    elif healthy:
+        body += f'<p>🟢 {e(t("All services healthy."))}</p>'
+    if healthy:
+        body += (f'<h2 class="section">{e(t("Healthy"))}</h2>'
+                 + _service_chips(healthy))
+    if unknown:
+        body += (f'<h2 class="section">{e(t("unknown"))}</h2>'
+                 + _service_chips(unknown))
+    if data["optional"]:
+        body += (f'<h2 class="section">{e(t("Optional"))}</h2>'
+                 + _service_chips(data["optional"]))
+    return body + "</div>"
+
+
+def _ports_body():
+    rows = manage.ports_status()
+    up = [r for r in rows if r["level"] == "green"]
+    attention = [r for r in rows if r["level"] in ("amber", "red")]
+    body = (f'<div class="card"><p><b>'
+            f'{e(t("{p0} up · {p1} need attention", p0=len(up), p1=len(attention)))}'
+            f'</b></p>')
+    for title, group in (
+            (t("Public ports"), [r for r in rows if not r["loopback"]
+                                 and r["proto"] != "udp"]),
+            ("UDP", [r for r in rows if not r["loopback"]
+                     and r["proto"] == "udp"]),
+            (t("Loopback"), [r for r in rows if r["loopback"]])):
+        if not group:
+            continue
+        body += f'<h2 class="section">{e(title)}</h2>'
+        for r in group:
+            body += (f'<div class="kv"><span>{_dot(r["level"])} '
+                     f'<code>{e(r["proto"])} {e(r["ports"])}</code></span>'
+                     f'<strong>{e(t(r["what"]))}'
+                     + ("" if r["level"] == "green"
+                        else " " + _badge(r["level"], r["mark"]))
+                     + "</strong></div>")
+    return body + "</div>"
+
+
+def _system_info_body(state):
+    data = manage.system_info_data(state)
+    pairs = [(t("Domain"), data["domain"]),
+             (t("Installed version"), data["version"] or t("unknown")),
+             ("OS", data["os"]),
+             (t("Kernel"), f"{data['kernel']}  {data['machine']}")]
+    if data["ram_total"] is not None:
+        pairs.append(("RAM", t(
+            "{p0} total · {p1} available · swap {p2}",
+            p0=manage.format_bytes(data["ram_total"]),
+            p1=manage.format_bytes(data["ram_available"]),
+            p2=manage.format_bytes(data["swap"]))))
+    a = data["accounts"]
+    pairs += [(t("Disk"), t(
+                   "{p0} used of {p1} · {p2} free",
+                   p0=manage.format_bytes(data["disk_used"]),
+                   p1=manage.format_bytes(data["disk_total"]),
+                   p2=manage.format_bytes(data["disk_free"]))),
+              (t("Uptime"), data["uptime"]),
+              (t("Load"), ", ".join(f"{n:.2f}" for n in data["load"])),
+              (t("Certificate"),
+               t("unknown") if data["cert_days"] is None
+               else t("{p0} day(s) left", p0=data["cert_days"]))]
+    body = (f'<div class="card"><h2>{e(t("Server"))}</h2>'
+            + kv_rows(pairs) + "</div>"
+            + f'<div class="card section"><h2>{e(t("Accounts"))}</h2><p>'
+            + e(t("{p0} SSH · {p1} Xray · {p2} hysteria · {p3} disabled",
+                  p0=a["ssh"], p1=a["xray"], p2=a["hysteria"],
+                  p3=a["disabled"])) + "</p></div>"
+            + f'<div class="card section"><h2>{e(t("Ports"))}</h2>'
+            + kv_rows([
+                ("TCP", ", ".join(map(str, data["tcp_listening"]))
+                 or t("none")),
+                ("UDP", ", ".join(map(str, data["udp_listening"]))
+                 or t("none")),
+                ("Hysteria2", data["hysteria_unit"]),
+                ("UDP 53", data["udp53_unit"]),
+                ("DNSTT", data["dnstt_unit"]
+                 + (f" · {data['dnstt_domain']}"
+                    if data["dnstt_domain"] else "")),
+                (t("Web panel"), data["web_url"])]))
+    if data["tcp_missing"]:
+        body += (f'<div class="flash warn">🟡 '
+                 f'{e(t("TCP expected but NOT listening: "))}<code>'
+                 f'{e(", ".join(map(str, data["tcp_missing"])))}</code></div>')
+    return body + "</div>"
+
+
+def _bandwidth_body():
+    data = manage.bandwidth_data()
+    body = ""
+    if data["totals"]:
+        traffic = data["totals"]
+        body += ('<div class="grid cols2">'
+                 f'<div class="card"><div class="label">{e(t("Today"))}</div>'
+                 f'<div class="stat">↓ {e(manage.format_bytes(traffic[0]))}'
+                 f'</div><div class="muted">↑ '
+                 f'{e(manage.format_bytes(traffic[1]))}</div></div>'
+                 f'<div class="card"><div class="label">{e(t("Month"))}</div>'
+                 f'<div class="stat">↓ {e(manage.format_bytes(traffic[2]))}'
+                 f'</div><div class="muted">↑ '
+                 f'{e(manage.format_bytes(traffic[3]))}</div></div></div>')
+    else:
+        body += (f'<div class="flash warn">🟡 ' + e(
+            t("vnstat has no data yet; it needs a little time on a fresh server")
+            if data["vnstat"] else
+            t("vnstat not available; interface counters since boot:"))
+            + "</div>")
+    if data["interfaces"]:
+        body += (f'<div class="card section"><h2>{e(t("Interface"))}</h2>'
+                 + kv_rows([(r["name"],
+                             f"↓ {manage.format_bytes(r['received'])}  "
+                             f"↑ {manage.format_bytes(r['sent'])}")
+                            for r in data["interfaces"]]) + "</div>")
+    return body
+
+
+def _speed_limit_html(state):
+    limit = state.get("speed_limit_mbps")
+    pairs = [(t("stored limit: {p0}", p0=limit or "none")
+              + (" Mbit/s" if limit else ""), "")]
+    body = f'<p><b>{e(pairs[0][0])}</b></p>'
+    if manage.default_interface():
+        body += kv_rows([(t("Interface"), manage.default_interface())])
+    return body
+
+
+def _autokill_html():
+    status = manage.autokill_status()
+    if status is None:
+        return ('<div class="flash warn">🟡 ' + e(t(
+            "no {p0} timer unit found ({p1}); the installer provides it, this command only switches it",
+            p0="autokill/enforce",
+            p1="vps-autoscript-enforce.timer")) + "</div>")
+    return (f'<h2>{e(t("Timer"))}</h2>'
+            + kv_rows([(status["unit"],
+                        f"{t('enabled') if status['enabled'] else t('DISABLED')}"
+                        f" · {t('active') if status['active'] else t('inactive')}")]))
+
+
 def system_page(session, state):
-    """The canonical hub: manage.SYSTEM_TOOLS, all 19, in terminal order."""
+    """The short index: four groups from manage.SYSTEM_TOOL_GROUPS,
+    the latest job, Main menu. Groups only page the 19."""
     parts = []
     job = manage.latest_system_job()
     if job:
@@ -2353,19 +2550,38 @@ def system_page(session, state):
             f'<a class="btn" href="/system/jobs/{e(job["id"])}">'
             f'{e(t("Job status / result"))}</a></div></div>')
     cards = []
-    for number, (tid, label, hint, _kind) in enumerate(
-            manage.SYSTEM_TOOLS, 1):
+    icons = ("📈", "🌐", "🧰", "⚠️")
+    for number, (_gid, label, first, last) in enumerate(
+            manage.SYSTEM_TOOL_GROUPS, 1):
         cards.append(
-            f'<a class="card proto" href="{e(_system_tool_url(tid))}">'
-            f'<div class="label">{number}</div>'
-            f'<h2>{number}. {e(t(label))}</h2>'
-            f'<p>{e(t(hint)) if hint else "&nbsp;"}</p></a>')
-    parts.append('<div class="grid cols3 section">' + "".join(cards)
+            f'<a class="card proto" href="{e(_system_group_url(number))}">'
+            f'<div class="label">{number}/4</div>'
+            f'<h2>{icons[number - 1]} {number}. {e(t(label))}</h2>'
+            f'<p>{e(t("Options {p0}–{p1}", p0=first, p1=last))}</p></a>')
+    parts.append('<div class="grid cols2 section">' + "".join(cards)
                  + "</div>")
+    parts.append(f'<div class="sysnav"><span></span>'
+                 f'<a class="btn" href="/">{e(t("⚡ Main menu"))}</a></div>')
     return page(session, t('System & Tools'), "".join(parts), "system",
                 state,
                 lede=t("The terminal menu's 19 options, in the same order, running the same manage.py backends."))
 
+
+def system_group_page(session, state, group):
+    """One group: original numbers, names and hints, then aligned
+    Previous/Next and Back/Main menu."""
+    number, _gid, label, _first, _last = manage.system_group(group)
+    cards = []
+    for n, tid, name, hint, _kind in manage.system_group_tools(number):
+        cards.append(
+            f'<a class="card proto" href="{e(_system_tool_url(tid))}">'
+            f'<div class="label">{n}</div>'
+            f'<h2>{n}. {e(t(name))}</h2>'
+            f'<p>{e(t(hint)) if hint else "&nbsp;"}</p></a>')
+    body = ('<div class="grid cols3">' + "".join(cards) + "</div>"
+            + _system_group_nav(number))
+    return page(session, f"{t(label)} · {number}/4", body, "system",
+                state, lede=t('System & Tools'))
 
 def _system_heading(tool_id):
     number, _tid, label, hint, _kind = manage.system_tool(tool_id)
@@ -2375,9 +2591,7 @@ def _system_heading(tool_id):
 
 def _system_card(session, state, tool_id, body):
     title, hint = _system_heading(tool_id)
-    return page(session, title,
-                body + '<p class="section"><a class="btn" href="/system">'
-                       f'⬅ {e(t("System & Tools"))}</a></p>',
+    return page(session, title, body + _system_nav(tool_id),
                 "system", state, lede=hint)
 
 
@@ -2399,45 +2613,20 @@ def _job_confirm_body(session, tool_id, extra="", logout=False,
                            '<input type="hidden" name="action" value="start">'
                            f'<div class="actions"><button class="btn danger">'
                            f'{e(button or t('Yes, start it'))}</button>'
-                           f'<a class="btn" href="/system">{e(t('Cancel'))}</a></div>')
+                           f'<a class="btn" href="{e(_system_group_url(manage.system_tool_group(tool_id)[0]))}">{e(t('Cancel'))}</a></div>')
             + "</div>")
 
 
 def system_tool_page(session, state, tool_id):
     manage.system_tool(tool_id)       # whitelist, from the registry
     if tool_id == "service-status":
-        states = manage._service_states(state)
-        _r, text = capture(manage.service_status)
-        dots = "".join(
-            f'<div class="service"><span class="dot {e(v or "")}"></span>'
-            f'{e(k)}</div>' for k, v in states.items())
-        body = (f'<div class="card"><div class="muted">'
-                f'{e(t("Functional checks: units active and key ports listening."))}</div>'
-                f'<div class="services">{dots}</div></div>'
-                f'<div class="card section"><h2>{e(t("Units"))}</h2>'
-                f'<pre>{e(text.strip())}</pre></div>')
+        body = _service_status_body(state)
     elif tool_id == "ports":
-        _r, text = capture(manage.ports_report)
-        body = f'<div class="card"><pre>{e(text.strip())}</pre></div>'
+        body = _ports_body()
     elif tool_id == "system-information":
-        _r, text = capture(manage.system_info, state)
-        body = f'<div class="card"><pre>{e(text.strip())}</pre></div>'
+        body = _system_info_body(state)
     elif tool_id == "bandwidth":
-        summary = ""
-        traffic = manage._vnstat_totals()
-        if traffic:
-            summary = ('<div class="grid cols2">'
-                       f'<div class="card"><div class="label">{e(t("Today"))}</div>'
-                       f'<div class="stat">↓ {e(manage.format_bytes(traffic[0]))}'
-                       f'</div><div class="muted">↑ '
-                       f'{e(manage.format_bytes(traffic[1]))}</div></div>'
-                       f'<div class="card"><div class="label">{e(t("Month"))}</div>'
-                       f'<div class="stat">↓ {e(manage.format_bytes(traffic[2]))}'
-                       f'</div><div class="muted">↑ '
-                       f'{e(manage.format_bytes(traffic[3]))}</div></div></div>')
-        _r, text = capture(manage.bandwidth)
-        body = (summary + f'<div class="card section"><pre>{e(text.strip())}'
-                f'</pre></div>')
+        body = _bandwidth_body()
     elif tool_id == "speedtest-history":
         body = _speedtest_history_html()
     elif tool_id == "restart-services":
@@ -2445,9 +2634,12 @@ def system_tool_page(session, state, tool_id):
                                  button=t('Restart services'))
     elif tool_id in ("fix-tls-certificate", "renew-tls-certificate"):
         days = manage._cert_days()
-        extra = kv_rows([(t('Domain'), state["domain"]),
-                         (t('Certificate'), t('unknown') if days is None
-                          else t('{p0} day(s) left', p0=days))])
+        level = (None if days is None else
+                 "green" if days > 14 else "amber" if days >= 0 else "red")
+        extra = (kv_rows([(t('Domain'), state["domain"])])
+                 + f'<p>{_badge(level, t("Certificate"))} '
+                 + e(t('unknown') if days is None
+                     else t('{p0} day(s) left', p0=days)) + "</p>")
         body = _job_confirm_body(session, tool_id, extra, logout=True)
     elif tool_id in ("clear-cache", "clear-logs"):
         body = _job_confirm_body(session, tool_id)
@@ -2477,9 +2669,8 @@ def system_tool_page(session, state, tool_id):
                     + f'<button class="btn primary">{e(t("Point the A record here"))}</button>')
                 + "</div>")
     elif tool_id == "speed-limit":
-        _r, text = capture(manage.limit_speed, state, "status")
-        body = (f'<div class="card"><p>{e(t(manage.SYSTEM_TOOL_DETAILS[tool_id]))}'
-                f'</p><pre>{e(text.strip())}</pre>'
+        body = (f'<div class="card"><p class="muted">{e(t(manage.SYSTEM_TOOL_DETAILS[tool_id]))}'
+                f'</p>' + _speed_limit_html(state)
                 + _system_form(
                     session, tool_id,
                     '<input type="hidden" name="action" value="set">'
@@ -2495,12 +2686,8 @@ def system_tool_page(session, state, tool_id):
                     confirm=t('Clear the whole-interface speed limit?'))
                 + "</div>")
     elif tool_id == "autokill-multi-login":
-        try:
-            _r, text = capture(manage.autokill_settings, "status")
-        except Exception as exc:
-            text = str(exc)
-        body = (f'<div class="card"><p>{e(t(manage.AUTOKILL_NOTE))}</p>'
-                f'<pre>{e(text.strip())}</pre><div class="actions">'
+        body = (f'<div class="card"><p class="muted">{e(t(manage.AUTOKILL_NOTE))}</p>'
+                + _autokill_html() + '<div class="actions section">'
                 + _system_form(session, tool_id,
                                '<input type="hidden" name="action" '
                                'value="enable"><button class="btn primary">'
@@ -2529,8 +2716,23 @@ def system_tool_page(session, state, tool_id):
                 + "</div>")
     elif tool_id == "slowdns":
         status = manage.slowdns_status(state)
-        _r, text = capture(manage.slowdns, state, "status")
-        body = f'<div class="card"><pre>{e(text.strip())}</pre>'
+        body = ('<div class="card">'
+                + kv_rows([
+                    (t("Setup script"),
+                     (t("present") if status["script_present"]
+                      else t("absent")) + f' · {status["script_path"]}'),
+                    ("UDP 53", t("listening")
+                     if status["udp53_listening"]
+                     else t("not listening"))])
+                + (f'<h2 class="section">{e(t("Units"))}</h2>'
+                   + "".join(
+                       f'<div class="kv"><span>'
+                       f'{"🟢" if v == "active" else "⚪"} '
+                       f'<code>{e(u)}</code></span>'
+                       f'<strong>{e(v)}</strong></div>'
+                       for u, v in status["units"].items())
+                   if status["units"] else "")
+                + f'<p class="muted">{e(t(status["note"]))}</p>')
         if status["setup_possible"]:
             body += (f'<p>{e(t("Legacy iodine setup."))} '
                      f'{e(t("DNS delegation is yours to create; this cannot create those records."))}</p>'
@@ -2549,16 +2751,10 @@ def system_tool_page(session, state, tool_id):
                      f'<p><a class="btn" href="/dnstt">{e(t("DNSTT setup"))}</a></p>')
         body += "</div>"
     elif tool_id == "update-script":
-        body = (f'<div class="card"><p>{e(t(manage.SYSTEM_TOOL_DETAILS[tool_id]))}'
-                f'</p>'
-                + _system_form(
-                    session, tool_id,
-                    '<input type="hidden" name="action" value="download">'
-                    f'<button class="btn primary">{e(t("Download only"))}</button>')
-                + "</div>")
+        body = _update_body(session, state)
     elif tool_id == "uninstall":
-        body = (f'<div class="card"><p>{e(t(manage.SYSTEM_TOOL_DETAILS[tool_id]))}'
-                f'</p><p><b>{e(t("This panel will stop. There will be no completion page."))}</b> '
+        body = (f'<div class="card"><div class="flash warn">🟡 {e(t(manage.SYSTEM_TOOL_DETAILS[tool_id]))}</div>'
+                f'<p><b>{e(t("This panel will stop. There will be no completion page."))}</b> '
                 f'{e(t("Log afterwards:"))} '
                 f'<code>{e(manage.UNINSTALL_LOG_PATH)}</code></p>'
                 f'<p><a class="btn" href="/backup">{e(t("Backup first"))}</a></p>'
@@ -2591,28 +2787,92 @@ def _change_domain_confirm_page(session, state, old, new):
                 f'<input type="hidden" name="domain" value="{e(new)}">'
                 '<div class="actions"><button class="btn danger">'
                 f'{e(t("Yes, change the domain"))}</button>'
-                f'<a class="btn" href="/system">{e(t('Cancel'))}</a></div>')
+                f'<a class="btn" href="{e(_system_group_url(manage.system_tool_group("change-domain")[0]))}">{e(t('Cancel'))}</a></div>')
             + "</div>")
     return _system_card(session, state, "change-domain", body)
 
 
+def _update_release_form(session, offer):
+    """One release offer. Only the version and the action ride in the
+    form; manage.py resolves the commit and the hash, and checks that
+    this install may have it, all over again."""
+    return _system_form(
+        session, "update-script",
+        '<input type="hidden" name="action" value="download">'
+        f'<input type="hidden" name="release_action" '
+        f'value="{e(offer["action"])}">'
+        f'<input type="hidden" name="version" '
+        f'value="{e(offer["version"])}">'
+        '<div class="actions section"><button class="btn primary">'
+        f'{e(offer["label"])}</button>'
+        f'<span class="muted">{e(offer["released"])}</span></div>')
+
+
+def _update_body(session, state, status=None, previous=False):
+    """Option 18. The first page fetches nothing: the installed version
+    and two buttons. A check or the previous list is a POST, so opening
+    the panel never waits on GitHub."""
+    marker = manage.installed_version()
+    body = (f'<div class="card"><p>'
+            f'{e(t(manage.SYSTEM_TOOL_DETAILS["update-script"]))}</p>'
+            + kv_rows([(t('Installed version'),
+                        marker["version"] if marker else t('unknown'))]))
+    if status is not None:
+        message = manage.update_status_message(status)
+        body += (f'<div class="flash error">{e(message)}</div>'
+                 if status["state"] == "error"
+                 else f'<p><b>{e(message)}</b></p>')
+        if previous and status["state"] != "error":
+            if status["previous"]:
+                body += f'<div class="flash warn">🟡 {e(manage.rollback_warning())}</div>'
+                for entry in reversed(status["previous"]):
+                    body += _update_release_form(session, {
+                        "action": "rollback",
+                        "version": entry["version"],
+                        "released": entry["released"],
+                        "label": manage.release_action_label(
+                            "rollback", entry["version"])})
+            else:
+                body += f"<p>{e(t('No previous versions are available.'))}</p>"
+        elif status["state"] != "error":
+            for offer in manage.update_actions(status):
+                body += _update_release_form(session, offer)
+    for action, label in (("check", t('Check for updates')),
+                          ("previous", t('Previous versions'))):
+        body += _system_form(
+            session, "update-script",
+            f'<input type="hidden" name="action" value="{action}">'
+            '<div class="actions section">'
+            f'<button class="btn">{e(label)}</button></div>')
+    return body + "</div>"
+
+
 def _update_download_page(session, state, info):
-    body = (f'<div class="card"><p>{e(t("Downloaded, and nothing has run."))}</p>'
+    label = manage.release_action_label(info["action"], info["version"])
+    rollback = info["action"] == "rollback"
+    body = (f'<div class="card"><p><b>{e(label)}</b></p>'
+            f'<p>{e(t("Downloaded, and nothing has run."))}</p>'
             + kv_rows([(t('From'), info["url"]), (t('Bytes'), info["bytes"]),
                        ("SHA-256", info["sha256"])])
+            + (f'<div class="flash warn">🟡 {e(manage.rollback_warning())}</div>' if rollback else "")
             + f'<p>{e(t("Installing reruns the installer for the current domain, keeps accounts and settings, and restarts most services."))} '
               f'<b>{e(t("This panel will be unavailable for a few minutes and you will be logged out;"))}</b> '
               f'{e(t("the detached job\'s result is in System & Tools afterwards."))}</p>'
             + _system_form(
                 session, "update-script",
                 '<input type="hidden" name="action" value="run">'
-                f'<input type="hidden" name="sha256" '
-                f'value="{e(info["sha256"])}">'
-                + field(t('Type RUN to install that exact file'), "confirm",
-                        required=True, attrs='autocomplete="off"')
+                f'<input type="hidden" name="release_action" '
+                f'value="{e(info["action"])}">'
+                f'<input type="hidden" name="version" '
+                f'value="{e(info["version"])}">'
+                + field(t('Type ROLLBACK to install that exact file')
+                        if rollback
+                        else t('Type RUN to install that exact file'),
+                        "confirm", required=True,
+                        attrs='autocomplete="off"')
                 + '<div class="actions"><button class="btn danger">'
-                  f'{e(t("Install the update"))}</button>'
-                  f'<a class="btn" href="/system">{e(t('Cancel'))}</a></div>')
+                  f'{e(label)}</button>'
+                  f'<a class="btn" href="{e(_system_group_url(manage.system_tool_group("update-script")[0]))}">{e(t("Cancel"))}</a></div>')
             + "</div>")
     return _system_card(session, state, "update-script", body)
 
@@ -2623,8 +2883,10 @@ def system_job_page(session, state, job_id, secret=False):
     running = record["state"] == "running"
     marker = ' data-system-job-running="1"' if running else ""
     body = (f'<div class="card"{marker}>'
-            f'<p>{e(t("State:"))} <b id="system-job-state">{e(t(record["state"]))}</b> · '
-            f'<span id="system-job-elapsed">{e(record["elapsed"])}</span>s</p>'
+            f'<div class="kv"><span>{e(t("State:"))}</span>'
+            f'<strong id="system-job-state">{e(t(record["state"]))}</strong></div>'
+            f'<div class="kv"><span>{e(t("Elapsed"))}</span>'
+            f'<strong><span id="system-job-elapsed">{e(record["elapsed"])}</span>s</strong></div>'
             '<p class="muted" id="system-job-note">'
             + (e(t("This page updates itself. If the panel restarts, log in again — the job and its log are on the server, not in this session."))
                if running and not secret else
@@ -2633,7 +2895,8 @@ def system_job_page(session, state, job_id, secret=False):
             + "</p>"
             + (f'<div class="flash error">{e(record["error"])}</div>'
                if record.get("error") else "")
-            + f'<pre id="system-job-log">{e(record.get("log_tail") or "")}'
+            + f'<h2 class="section">{e(t("Result") if secret else t("Log tail"))}</h2>'
+              f'<pre id="system-job-log">{e((record.get("log_tail") or "")[-2600:])}'
               f'</pre>'
               f'<p><a class="btn" href="">{e(t('Refresh'))}</a></p></div>')
     return _system_card(session, state, record["tool"], body)
@@ -2806,6 +3069,7 @@ def speedtest_page(session, state):
 <div class="gaugescale">{e(_speedtest_scale())}</div></div>""")
     parts.append(_speedtest_history_html())
     parts.append(f'<p class="terms">{e(_speedtest_terms())}</p>')
+    parts.append(_system_nav("speedtest"))
     return page(session, f"6. {t('Speedtest (Ookla)')}", ''.join(parts), 'speedtest', state, lede=t('Official Ookla Speedtest, measured on this server.'))
 
 
@@ -3188,6 +3452,11 @@ class PanelHandler(BaseHTTPRequestHandler):
                 return self.send_html(dnstt_page(session, state))
             if path == "/system":
                 return self.send_html(system_page(session, state))
+            if len(parts) == 3 and parts[:2] == ["system", "groups"]:
+                # Whitelisted in manage.system_group; anything else
+                # is the ManageError 404 below.
+                return self.send_html(system_group_page(
+                    session, state, parts[2]))
             if len(parts) == 3 and parts[:2] == ["system", "tools"]:
                 if parts[2] == "speedtest":
                     return self.redirect("/speedtest")
@@ -3539,15 +3808,31 @@ class PanelHandler(BaseHTTPRequestHandler):
                     manage.load_state(), "setup", ns=ns,
                     password=password))
             return self.redirect(f"/system/secret/{record['id']}")
+        if tool_id == "update-script" and action in ("check", "previous"):
+            return self.send_html(_system_card(
+                session, state, tool_id,
+                _update_body(session, state, manage.update_status(state),
+                             previous=action == "previous")))
         if tool_id == "update-script" and action == "download":
+            # A version and an action only; manage.py resolves the rest.
             return self.send_html(_update_download_page(
-                session, state, manage.download_update()))
+                session, state, manage.download_release(
+                    (form.get("version") or "").strip(),
+                    (form.get("release_action") or "").strip(), state)))
         if tool_id == "update-script" and action == "run":
-            if (form.get("confirm") or "") != "RUN":
-                raise ValueError(t('update cancelled: type RUN to install that exact file'))
+            release_action = (form.get("release_action") or "").strip()
+            if release_action == "rollback":
+                if (form.get("confirm") or "") != "ROLLBACK":
+                    raise ValueError(t('rollback cancelled: type ROLLBACK to install that exact file'))
+            elif release_action in ("update", "repair"):
+                if (form.get("confirm") or "") != "RUN":
+                    raise ValueError(t('update cancelled: type RUN to install that exact file'))
+            else:
+                raise ValueError(t('no such action'))
+            info = manage.downloaded_release(
+                (form.get("version") or "").strip(), release_action, state)
             record = manage.start_system_job(
-                tool_id, {"sha256": (form.get("sha256") or "").strip()},
-                surface="web")
+                tool_id, {"sha256": info["sha256"]}, surface="web")
             return self.redirect(f"/system/jobs/{record['id']}")
         if tool_id == "uninstall" and action == "start":
             if (form.get("confirm") or "") != "DELETE":

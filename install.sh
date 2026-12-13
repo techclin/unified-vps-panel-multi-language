@@ -64,21 +64,27 @@
 
 set -Eeuo pipefail
 
+# The one place this edition's version lives (see RELEASING.md). The
+# panels read it back from the marker written after verification and
+# from versions.json; they never carry a copy of their own.
+SCRIPT_EDITION="unified-vps-panel-multi-language"
+SCRIPT_VERSION="1.0.0"
+
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
 # ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py or web_panel.py
 # changes.
-MANAGE_SHA256="b2fd34a0db144eb560ec0e269cb8099192c22f02b5b7dc0d2247e3b07e4d455d"
-I18N_SHA256="8915fe8411b7feaceee9f654d5475282b36c5ca0e83ce6c0036ca066cf39be0b"
+MANAGE_SHA256="2755a0cdf04eb2a355d5626f898cde3ecdeda1a81b89c16329465621602efc16"
+I18N_SHA256="b41a8e0290fdf2b69633464c7f3412af3a6104a89bb601cf9d92b12f538e5762"
 WS_SHA256="a8163f8178a98b9fb6c966114fbb0c688e9651799e1b993e351aff82f372a9f7"
-TELEGRAM_SHA256="c9c67eeab4a6753ced2762425fbfaeb093c6cf330aeeae420c747b9e9632f6d2"
+TELEGRAM_SHA256="e1ce76ea81725fdf74cbaa840a9030f52f6eec6f19445d8247838337f2f3ec1f"
 UDP53_SHA256="cef5f7b6b66160de36517c90513b182b452503f9018b4f874161fce25b814680"
 PAYLOAD_SHA256="3a06758ebbd6e164ed4297f4284a792bb660cb12c78337d850a7e2c802b8aeec"
 # fetch_component requires an exact pin for every component, so a stale
 # or all-zeros hash refuses the install instead of running unverified
 # code. Update each pin in the same commit as its component.
-PANEL_SHA256="c9aa007b58057417ca5fe5fd1e4128c3f11acc0c2eb1bf2ae4856397d83ff7c9"
+PANEL_SHA256="747e47f0c6d6c27dcc7c0bba40e3d4f0fc205a259c05aae93267ade2dd8fdd86"
 
 # Upstream tunnel daemons, pinned exactly. Hysteria2 v2.14.0 (MIT), the
 # plain linux-amd64 asset (not the AVX build, which older VPS CPUs cannot
@@ -111,6 +117,27 @@ LOG_FILE="/var/log/vps-autoscript-install.log"
 STATE_DIR="/etc/vps-autoscript"
 LIB_DIR="/usr/local/lib/vps-autoscript"
 TLS_DIR="$STATE_DIR/tls"
+
+# === BEGIN VERSION MARKER ==============================================
+# Written only after verification has passed, so a failed install never
+# claims a version it did not finish. Atomic, and silent: the summary
+# below is the installer's last word, in the chosen language. The hash
+# is of the exact file that ran; piped in on stdin there is no such
+# file, so it stays honestly null and the panels offer a repair.
+write_version_marker() {
+    local script="${BASH_SOURCE[0]:-}" digest="" tmp
+    if [[ -n "$script" && -f "$script" ]]; then
+        digest="$(sha256sum "$script" | awk '{print $1}')"
+    fi
+    tmp="$(mktemp "$STATE_DIR/.version.json.XXXXXX")"
+    if [[ -n "$digest" ]]; then digest="\"$digest\""; else digest="null"; fi
+    printf '{\n  "edition": "%s",\n  "version": "%s",\n  "installer_sha256": %s,\n  "installed_at": "%s"\n}\n' \
+        "$SCRIPT_EDITION" "$SCRIPT_VERSION" "$digest" \
+        "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$tmp"
+    chmod 0600 "$tmp"
+    mv -f "$tmp" "$STATE_DIR/version.json"
+}
+# === END VERSION MARKER ================================================
 # Every port a client may reach from the internet. Loopback backends
 # (10001-10016, 10053, 10080, 10085, 7100/7200/7300) are deliberately
 # absent. The Hysteria2 hopping range 20000-30000/udp is opened with
@@ -4817,6 +4844,7 @@ else
     printf '  ok      %s\n' "$(msg web_panel_disabled_check)"
 fi
 [[ $FAILED -eq 0 ]] || die "$(msg verification_failed "$LOG_FILE")"
+write_version_marker
 
 # --- Web panel first visit. The one-time setup code goes to /dev/tty
 # --- only, never the install log; menu 14 can show it again until used.

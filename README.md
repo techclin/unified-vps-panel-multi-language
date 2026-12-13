@@ -1,4 +1,6 @@
-# unified-vps-panel-multi-language
+# UNIFIED VPS GLOBAL
+
+© TECHCLIN · `unified-vps-panel-multi-language`
 
 **[unified-vps-panel](https://github.com/techclin/unified-vps-panel) in 14 languages.**
 

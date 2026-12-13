@@ -1651,10 +1651,10 @@ def _head(title):
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#080c18">
-<title>{e(title)} · vps-autoscript</title><link rel="stylesheet" href="{_asset_url('/assets/panel.css')}"></head>"""
+<title>{e(title)} · {e(manage.DISPLAY_NAME)}</title><link rel="stylesheet" href="{_asset_url('/assets/panel.css')}"></head>"""
 
 
-def page(session, title, body, active="", state=None, eyebrow="VPS Autoscript",
+def page(session, title, body, active="", state=None, eyebrow=manage.DISPLAY_NAME,
          lede=""):
     flashes = session.pop("flash", []) if session else []
     toasts = ''.join((f"""<div class="flash {e(kind)}" role="{"alert" if kind == "error" else "status"}">{icon("check" if kind == "ok" else "warn")}<div class="grow">{e(text)}</div><button type="button" data-dismiss aria-label="{e(t('Dismiss'))}">×</button></div>""" for kind, text in flashes))
@@ -1688,14 +1688,14 @@ def page(session, title, body, active="", state=None, eyebrow="VPS Autoscript",
 <body>
 {f'<div class="toasts">{toasts}</div>' if toasts else ''}
 <header class="topbar"><div class="mark">{icon('logo')}</div>
- <div><b>VPS AUTOSCRIPT</b><small>{e((domain or t('premium tunnel panel')))}</small></div>
+ <div><b dir="ltr">{e(manage.DISPLAY_NAME)}</b><small dir="ltr">{e(manage.BRAND_NAME)} · {e(manage.version_badge())}</small></div>
  <button type="button" class="burger" data-menu aria-label="{e(t('Menu'))}"
   aria-expanded="false">{icon('menu')}</button></header>
 <div class="scrim"></div>
 <div class="shell">
 <aside class="side">
  <div class="brand"><div class="mark">{icon('logo')}</div>
- <div><b>VPS AUTOSCRIPT</b><small>{t('premium tunnel panel')}{e(manage._version_suffix())}</small></div></div>
+ <div><b dir="ltr">{e(manage.DISPLAY_NAME)}</b><small dir="ltr">{e(manage.BRAND_NAME)} · <strong>{e(manage.version_badge())}</strong></small></div></div>
  <div class="navlabel">{t('Overview')}</div><nav class="nav">{''.join(nav)}</nav>
  <div class="navlabel">{t('Protocols')}</div><nav class="nav">{''.join(protos)}</nav>
  <div class="navlabel">{t('Server')}</div><nav class="nav">{''.join(tools)}</nav>
@@ -1725,7 +1725,7 @@ def _auth_shell(title, heading, sub, inner):
     return f"""{_head(title)}
 <body><div class="login"><div class="loginbox"><div class="card">
 <div class="login-hero"><div class="mark">{icon('logo')}</div>
-<div class="word">VPS Autoscript</div><h1>{e(heading)}</h1>
+<div class="word" dir="ltr">{e(manage.BRAND_NAME)}<br>{e(manage.DISPLAY_NAME)} {e(manage.version_badge())}</div><h1>{e(heading)}</h1>
 <p>{e(sub)}</p></div>
 <div class="login-body">{inner}
 <div class="login-feats"><span>SSH · Xray · Hysteria2</span><span>DNSTT</span>
@@ -2612,8 +2612,8 @@ def _job_confirm_body(session, tool_id, extra="", logout=False,
             + _system_form(session, tool_id,
                            '<input type="hidden" name="action" value="start">'
                            f'<div class="actions"><button class="btn danger">'
-                           f'{e(button or t('Yes, start it'))}</button>'
-                           f'<a class="btn" href="{e(_system_group_url(manage.system_tool_group(tool_id)[0]))}">{e(t('Cancel'))}</a></div>')
+                           f'{e(button or t("Yes, start it"))}</button>'
+                           f'<a class="btn" href="{e(_system_group_url(manage.system_tool_group(tool_id)[0]))}">{e(t("Cancel"))}</a></div>')
             + "</div>")
 
 
@@ -2644,7 +2644,7 @@ def system_tool_page(session, state, tool_id):
     elif tool_id in ("clear-cache", "clear-logs"):
         body = _job_confirm_body(session, tool_id)
     elif tool_id == "change-domain":
-        body = (f'<div class="card"><p>{e(t('Current domain:'))} '
+        body = (f'<div class="card"><p>{e(t("Current domain:"))} '
                 f'<b>{e(state["domain"])}</b></p>'
                 f'<p>{e(t(manage.SYSTEM_TOOL_DETAILS[tool_id]))}</p>'
                 + _system_form(
@@ -2653,7 +2653,7 @@ def system_tool_page(session, state, tool_id):
                     + field(t('New domain'), "domain", required=True,
                             hint=t('Its A record must already point at this server; that is checked before you confirm.'),
                             attrs='autocomplete="off"')
-                    + f'<button class="btn primary">{e(t('Check the new domain'))}</button>')
+                    + f'<button class="btn primary">{e(t("Check the new domain"))}</button>')
                 + "</div>")
     elif tool_id == "cloudflare-dns":
         body = (f'<div class="card"><p>{e(t("Record:"))} '
@@ -2787,7 +2787,7 @@ def _change_domain_confirm_page(session, state, old, new):
                 f'<input type="hidden" name="domain" value="{e(new)}">'
                 '<div class="actions"><button class="btn danger">'
                 f'{e(t("Yes, change the domain"))}</button>'
-                f'<a class="btn" href="{e(_system_group_url(manage.system_tool_group("change-domain")[0]))}">{e(t('Cancel'))}</a></div>')
+                f'<a class="btn" href="{e(_system_group_url(manage.system_tool_group("change-domain")[0]))}">{e(t("Cancel"))}</a></div>')
             + "</div>")
     return _system_card(session, state, "change-domain", body)
 
@@ -2816,7 +2816,8 @@ def _update_body(session, state, status=None, previous=False):
     body = (f'<div class="card"><p>'
             f'{e(t(manage.SYSTEM_TOOL_DETAILS["update-script"]))}</p>'
             + kv_rows([(t('Installed version'),
-                        marker["version"] if marker else t('unknown'))]))
+                        manage.DISPLAY_NAME + " " +
+                        (marker["version"] if marker else t('unknown')))]))
     if status is not None:
         message = manage.update_status_message(status)
         body += (f'<div class="flash error">{e(message)}</div>'
@@ -2857,7 +2858,7 @@ def _update_download_page(session, state, info):
             + (f'<div class="flash warn">🟡 {e(manage.rollback_warning())}</div>' if rollback else "")
             + f'<p>{e(t("Installing reruns the installer for the current domain, keeps accounts and settings, and restarts most services."))} '
               f'<b>{e(t("This panel will be unavailable for a few minutes and you will be logged out;"))}</b> '
-              f'{e(t("the detached job\'s result is in System & Tools afterwards."))}</p>'
+              + e(t("the detached job's result is in System & Tools afterwards.")) + "</p>"
             + _system_form(
                 session, "update-script",
                 '<input type="hidden" name="action" value="run">'
@@ -2898,7 +2899,7 @@ def system_job_page(session, state, job_id, secret=False):
             + f'<h2 class="section">{e(t("Result") if secret else t("Log tail"))}</h2>'
               f'<pre id="system-job-log">{e((record.get("log_tail") or "")[-2600:])}'
               f'</pre>'
-              f'<p><a class="btn" href="">{e(t('Refresh'))}</a></p></div>')
+              f'<p><a class="btn" href="">{e(t("Refresh"))}</a></p></div>')
     return _system_card(session, state, record["tool"], body)
 
 

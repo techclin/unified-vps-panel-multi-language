@@ -177,10 +177,11 @@ class SemverManifestMarker(Base):
         for data in cases:
             with self.assertRaises(manage.ManageError):
                 manage.validate_versions_manifest(data)
-        # The shipped list: this edition, nothing released yet.
+        # The shipped list: this edition, with v1.0.0 still listed.
         shipped = json.loads((ROOT / "versions.json").read_text())
-        self.assertEqual(manage.validate_versions_manifest(shipped),
-                         {"edition": manage.EDITION, "versions": []})
+        clean = manage.validate_versions_manifest(shipped)
+        self.assertEqual(clean["edition"], manage.EDITION)
+        self.assertIn("1.0.0", [e["version"] for e in clean["versions"]])
 
     def test_marker_reading(self):
         self.assertIsNone(manage.installed_version())
@@ -436,11 +437,11 @@ class InstallerMarker(Base):
 
     def test_version_only_in_installer_and_after_verification(self):
         text, _block = self.snippet()
-        self.assertIn('\nSCRIPT_VERSION="1.0.0"\n', text)
+        self.assertIn('\nSCRIPT_VERSION="1.0.1"\n', text)
         self.assertIn(f'\nSCRIPT_EDITION="{manage.EDITION}"\n', text)
         for name in ("manage.py", "web_panel.py", "telegram_bot.py",
                      "i18n.py"):
-            self.assertNotIn('SCRIPT_VERSION="1.0.0"',
+            self.assertNotIn('SCRIPT_VERSION="1.0.1"',
                              (ROOT / name).read_text(encoding="utf-8"), name)
         failed = text.index('[[ $FAILED -eq 0 ]] || die')
         self.assertLess(failed, text.index("\nwrite_version_marker\n",

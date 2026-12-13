@@ -140,6 +140,10 @@ REPO_RAW = os.environ.get(
 # REPO_RAW_BASE, never from a branch, so the file checked is the file
 # that was released.
 EDITION = "unified-vps-panel-multi-language"
+# Display names are proper nouns: never translated, and never used as
+# internal edition/state/service identifiers.
+DISPLAY_NAME = "UNIFIED VPS GLOBAL"
+BRAND_NAME = "© TECHCLIN"
 REPO_RAW_BASE = os.environ.get(
     "VPS_AUTOSCRIPT_RAW_BASE",
     "https://raw.githubusercontent.com/techclin/"
@@ -227,7 +231,8 @@ if not 1 <= WEB_PANEL_PORT <= 65535:
 # stripped, regenerated on every banner change. A rerun never
 # overwrites an operator's own banner; only the exact old defaults
 # (the one-liner and the boxed one, by hash) are upgraded.
-DEFAULT_BANNER = """<font color="#00E5FF"><b>✦ VPS-AUTOSCRIPT ✦</b></font><br>
+DEFAULT_BANNER = """<font color="#00E5FF"><b>✦ UNIFIED VPS GLOBAL ✦</b></font><br>
+<font color="#B388FF"><b>© TECHCLIN</b></font><br>
 <font color="#B388FF"><b>Premium Tunnel Server · techclin</b></font><br>
 <font color="#00E5FF">━━━━━━━━━━━━━━━━━━━━</font><br>
 <font color="#00E676"><b>✓ Welcome — you are connected!</b></font><br>
@@ -270,14 +275,22 @@ _BANNER_TEXT = {
 }
 
 
-def default_banner(code=None):
+def default_banner(code=None, _legacy=False):
     lang = i18n.normalize_lang(code or i18n.get_language())
     if lang == "en" or lang not in _BANNER_TEXT:
-        return DEFAULT_BANNER
+        if not _legacy:
+            return DEFAULT_BANNER
+        return DEFAULT_BANNER.replace(
+            "✦ UNIFIED VPS GLOBAL ✦", "✦ VPS-AUTOSCRIPT ✦").replace(
+            '<font color="#B388FF"><b>© TECHCLIN</b></font><br>\n', "")
     a = _BANNER_TEXT[lang]
     rule = '<font color="#FF5252"><b>✘</b></font> <font color="#FFFFFF">%s</font><br>'
     return "\n".join([
-        '<font color="#00E5FF"><b>✦ VPS-AUTOSCRIPT ✦</b></font><br>',
+        ('<font color="#00E5FF"><b>✦ VPS-AUTOSCRIPT ✦</b></font><br>'
+         if _legacy else
+         '<font color="#00E5FF"><b>✦ UNIFIED VPS GLOBAL ✦</b></font><br>'),
+        *([] if _legacy else
+          ['<font color="#B388FF"><b>© TECHCLIN</b></font><br>']),
         f'<font color="#B388FF"><b>{a[0]}</b></font><br>',
         '<font color="#00E5FF">━━━━━━━━━━━━━━━━━━━━</font><br>',
         f'<font color="#00E676"><b>{a[1]}</b></font><br>', '<br>',
@@ -292,7 +305,9 @@ def default_banner(code=None):
 
 def _is_known_default_banner(text):
     return _is_old_default_banner(text) or any(
-        text == default_banner(lang["code"]) for lang in i18n.LANGUAGES)
+        text in (default_banner(lang["code"]),
+                 default_banner(lang["code"], _legacy=True))
+        for lang in i18n.LANGUAGES)
 
 SS_METHOD = "aes-256-gcm"
 # Xray protocols only. Hysteria2 is a separate daemon with its own
@@ -852,22 +867,41 @@ _BANNER_ART = [
 ]
 
 
+_TECHCLIN_ART = [
+    "█████ ████  ███ █  █  ███ █    ███ █  █",
+    "  █   ███  █    ████ █    █     █  ██ █",
+    "  █   █    █    █  █ █    █     █  █ ██",
+    "  █   ████  ███ █  █  ███ ████ ███ █  █",
+]
+
+
 def _banner(width=None):
     width = width or _term_width()
+    badge_text = version_badge()
+    badge = _accent(badge_text)
+    protocols = "Xray · SSH · Hysteria2 · DNSTT"
     if width < 64:
-        rows = [_head(t('UNIFIED · VPS PANEL')),
-                _dim(t('premium tunnel panel · Ubuntu 22.04/24.04/26.04')
-                     + _version_suffix())]
+        rows = [_head(BRAND_NAME), _head(DISPLAY_NAME), badge]
+        if _vlen(protocols) <= width - 4:
+            rows.append(_dim(protocols))
         return _box("", rows, width, style="double")
-    side = ["", _head(t('U N I F I E D  P A N E L')),
-            _accent(t('premium tunnel panel')),
-            _dim(t('Xray · SSH · Hysteria2 · DNSTT')),
-            _dim(t('no script password') + _version_suffix()), ""]
+    room = width - 4 - 29
+    if _vlen(badge_text) > room:
+        badge = _accent(f"[ v? · {t('unknown')} ]")
+    if width >= 74:
+        side = [_head(("© " if i == 0 else "  ") + art)
+                for i, art in enumerate(_TECHCLIN_ART)]
+        if _vlen(DISPLAY_NAME) + 1 + _vlen(badge) <= room:
+            side += [_head(DISPLAY_NAME) + " " + badge, _dim(protocols)]
+        else:
+            side += [_head(DISPLAY_NAME), badge]
+    else:
+        side = ["", _head(BRAND_NAME), _head(DISPLAY_NAME), badge,
+                _dim(protocols) if _vlen(protocols) <= room else "", ""]
     rows = []
     for art, text in zip(_BANNER_ART, side):
-        rows.append("  " + _paint(_pad(art, 27), 1, 36) + "  " + text)
+        rows.append(_paint(_pad(art, 27), 1, 36) + "  " + text)
     return _box("", rows, width, style="double")
-
 
 def _read_kv_file(path, sep=":"):
     data = {}
@@ -1269,7 +1303,8 @@ def _dashboard(state, width=None):
 def _mini_header(state, title, width=None, note=""):
     width = width or _term_width()
     rows = [_head(title) + (_dim(f"   {note}") if note else "")]
-    rows.append(_dim(_clip(f"{state['domain']}  ·  "
+    rows.append(_dim(_clip(f"{BRAND_NAME} · {DISPLAY_NAME} "
+                           f"{version_badge()}  ·  {state['domain']}  ·  "
                            f"{server_ipv4() or ''}  ·  "
                            f"{i18n.format_day(datetime.datetime.now())} · {datetime.datetime.now():%H:%M}",
                            width - 4)))
@@ -4004,6 +4039,7 @@ def system_info_data(state):
 def system_info(state):
     data = system_info_data(state)
     print(t('domain:  {p0}', p0=data['domain']))
+    print(f"{BRAND_NAME} · {DISPLAY_NAME}")
     print(f"{t('Installed version')}: "
           f"{data['version'] or t('unknown')}")
     print(t('OS:      {p0}  kernel {p1}  {p2}', p0=data['os'], p1=data['kernel'], p2=data['machine']))
@@ -6774,6 +6810,14 @@ def _version_suffix():
     return f" · v{marker['version']}" if marker else ""
 
 
+def version_badge():
+    """Prominent header badge; unknown is said, never guessed."""
+    marker = installed_version()
+    if marker:
+        return f"[ v{marker['version']} ]"
+    return f"[ {t('Installed version')}: {t('unknown')} ]"
+
+
 def validate_versions_manifest(data):
     """A versions.json this edition can trust, releases oldest first.
 
@@ -7141,6 +7185,7 @@ def run_update(state, digest):
 
 def version_report():
     marker = installed_version()
+    print(f"{BRAND_NAME} · {DISPLAY_NAME}")
     print(f"{t('Installed version')}: "
           f"{marker['version'] if marker else t('unknown')}")
     if marker:
@@ -8423,7 +8468,8 @@ def _terminal_system_info(state):
     data = system_info_data(state)
     rows = [_label_row(t('Domain'), data["domain"]),
             _label_row(t('Installed version'),
-                       data["version"] or t('unknown')),
+                       f"{DISPLAY_NAME} "
+                       f"{data['version'] or t('unknown')}"),
             _label_row("OS", data["os"]),
             _label_row(t('Kernel'),
                        f"{data['kernel']}  {data['machine']}")]

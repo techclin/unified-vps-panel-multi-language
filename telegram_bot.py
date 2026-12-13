@@ -664,7 +664,9 @@ class Panel:
         states = mg._service_states(state)
         green = sum(1 for v in states.values() if v == "green")
         lines = [
-            t("⚡ <b>UNIFIED VPS PANEL</b>"),
+            f"⚡ <b>{esc(mg.BRAND_NAME)}</b>",
+            f"<b>{esc(mg.DISPLAY_NAME)}</b> "
+            f"<b>{esc(mg.version_badge())}</b>",
             t("<i>premium tunnel panel</i>"),
             "",
             f"🌐 <b>{esc(state['domain'])}</b>",
@@ -983,7 +985,8 @@ class Panel:
                  f"<b>{esc(t('Server'))}</b>",
                  self._kv_line(t('Domain'), data["domain"], code=True),
                  self._kv_line(t('Installed version'),
-                               data["version"] or t('unknown')),
+                               f"{mg.DISPLAY_NAME} "
+                               f"{data['version'] or t('unknown')}"),
                  self._kv_line("OS", data["os"]),
                  self._kv_line(t('Kernel'),
                                f"{data['kernel']}  {data['machine']}")]
@@ -1220,7 +1223,7 @@ class Panel:
                      f"{esc(t('Record:'))} <b>{esc(state['domain'])}</b> "
                      f"A, {esc(t('DNS only'))}",
                      "", esc(t(mg.SYSTEM_TOOL_DETAILS[tool_id])), "",
-                     "🟡 " + f"<i>{esc(t("The token transits Telegram. Your message is deleted as soon as it arrives, but deletion does not un-send it from Telegram's servers, so a scoped, short-lived token is the honest choice."))}</i>"]
+                     "🟡 <i>" + esc(t("The token transits Telegram. Your message is deleted as soon as it arrives, but deletion does not un-send it from Telegram's servers, so a scoped, short-lived token is the honest choice.")) + "</i>"]
             return fit(lines), self._system_rows(
                 tool_id, [btn("🔑 " + t("Enter the token"), "st|cloudflare-dns|form")])
         if tool_id in ("restart-services", "clear-cache", "clear-logs"):

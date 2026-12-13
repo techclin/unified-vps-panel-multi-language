@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1
+
+- Fix Python 3.12-only f-string syntax in the Telegram and web panels
+  that made v1.0.0 fail during installation on Ubuntu 22.04
+  (Python 3.10). No behaviour or translation changes.
+- Add a regression test for the Python 3.10 syntax floor, including
+  reused f-string quotes and backslashes that a grammar-version check
+  on Python 3.12 does not catch.
+- New © TECHCLIN headers: this edition is displayed as
+  UNIFIED VPS GLOBAL, with block lettering in the terminal and the
+  installed version shown prominently on terminal, Telegram and web.
+  Internal edition and file names are unchanged.
+
 ## 1.0.0
 
 First versioned release of the multi-language edition: the unified VPS

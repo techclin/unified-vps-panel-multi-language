@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# unified-vps-panel-multi-language - the multi-language edition of the
+# UNIFIED VPS GLOBAL (unified-vps-panel-multi-language) - the
+# multi-language edition of the
 # original, readable VPS tunnel installer with a web panel, in 14
 # languages (see --lang below). The installer asks for the language
 # first, by number, and one global setting then covers the terminal
@@ -68,23 +69,23 @@ set -Eeuo pipefail
 # panels read it back from the marker written after verification and
 # from versions.json; they never carry a copy of their own.
 SCRIPT_EDITION="unified-vps-panel-multi-language"
-SCRIPT_VERSION="1.0.0"
+SCRIPT_VERSION="1.0.1"
 
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
 # ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py or web_panel.py
 # changes.
-MANAGE_SHA256="2755a0cdf04eb2a355d5626f898cde3ecdeda1a81b89c16329465621602efc16"
+MANAGE_SHA256="2b96f527c3b88e015177a2c3cf3482fa81037015870d599b75879a8ac13ea966"
 I18N_SHA256="b41a8e0290fdf2b69633464c7f3412af3a6104a89bb601cf9d92b12f538e5762"
 WS_SHA256="a8163f8178a98b9fb6c966114fbb0c688e9651799e1b993e351aff82f372a9f7"
-TELEGRAM_SHA256="e1ce76ea81725fdf74cbaa840a9030f52f6eec6f19445d8247838337f2f3ec1f"
+TELEGRAM_SHA256="d3cfcc216f3c32116534bb7ffb5140c25674a6489f72220d9e48dbcb5da5a1c3"
 UDP53_SHA256="cef5f7b6b66160de36517c90513b182b452503f9018b4f874161fce25b814680"
 PAYLOAD_SHA256="3a06758ebbd6e164ed4297f4284a792bb660cb12c78337d850a7e2c802b8aeec"
 # fetch_component requires an exact pin for every component, so a stale
 # or all-zeros hash refuses the install instead of running unverified
 # code. Update each pin in the same commit as its component.
-PANEL_SHA256="747e47f0c6d6c27dcc7c0bba40e3d4f0fc205a259c05aae93267ade2dd8fdd86"
+PANEL_SHA256="dac6a34906227cbfb1cbbb8d6e998ba7bf57b60368a210309e1e671c903d9e85"
 
 # Upstream tunnel daemons, pinned exactly. Hysteria2 v2.14.0 (MIT), the
 # plain linux-amd64 asset (not the AVX build, which older VPS CPUs cannot
@@ -2869,6 +2870,7 @@ mkdir -p "$(dirname "$LOG_FILE")" "$STATE_DIR" "$LIB_DIR"
 # file, token and keys inside keep their own tight modes.
 chmod 751 "$STATE_DIR"
 exec > >(tee -a "$LOG_FILE") 2>&1
+log "© TECHCLIN · UNIFIED VPS GLOBAL [ v$SCRIPT_VERSION ]"
 log "$(msg language_label "$LANGUAGE")"
 
 # --- One OS check, from ID + VERSION_ID (never the pretty name, so point

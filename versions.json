@@ -1,1 +1,12 @@
-{"edition":"unified-vps-panel-multi-language","versions":[]}
+{
+  "edition": "unified-vps-panel-multi-language",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "commit": "de936e76dfc4ede9e3df81de4aa3db5f54815765",
+      "installer_sha256": "a4e2f077b17b9a849a2c176d4f8cfc0f3fcb89052d09d778f285f4a705ad80c0",
+      "released": "2026-12-13",
+      "state_version": 2
+    }
+  ]
+}

@@ -1815,15 +1815,22 @@ class Panel:
                                    name=esc(acct["name"]), count=count))
         if kind in (None, "ssh"):
             sessions = mg.ssh_sessions()
+            if proto == "dnstt":
+                # OpenSSH only: a Dropbear or OpenVPN session can
+                # never be a DNSTT one. The screen says public
+                # 22/2222 is included, route not separated.
+                sessions = mg._openssh_sessions(sessions)
             for acct in state["ssh"]:
                 mine = sessions.get(acct["name"], ())
                 if mine:
-                    routes = ", ".join(sorted({c for _p, _s, c in mine}))
+                    routes = ("OpenSSH" if proto == "dnstt" else
+                              ", ".join(sorted({c for _p, _s, c in mine})))
                     lines.append(t("🟢 <b>SSH</b> <code>{name}</code> — "
                                    "{count} session(s) ({routes})",
                                    name=esc(acct["name"]), count=len(mine),
                                    routes=esc(routes)))
-            for _log, name, address in mg.openvpn_clients():
+            for _log, name, address in (() if proto == "dnstt"
+                                        else mg.openvpn_clients()):
                 lines.append(f"🟢 <b>OpenVPN</b> <code>{esc(name)}</code>"
                              f" — <code>{esc(address)}</code>")
         if many_ips:
@@ -1838,8 +1845,7 @@ class Panel:
                  else t("👥 <b>Online now</b>"))
         lines = [title, ""] + (body or [t("<i>Nobody online.</i>")])
         if proto == "dnstt":
-            lines += ["", t("<i>DNSTT lands on Dropbear, so these are the "
-                            "SSH sessions it shares.</i>")]
+            lines += ["", f"<i>{esc(t(self.mg.DNSTT_SHARED_NOTE))}.</i>"]
         back = f"p|{proto}" if proto else "menu"
         return fit(lines), kb([btn(t("🔄 Refresh"),
                                    f"refresh|online|{proto}" if proto
@@ -1909,6 +1915,8 @@ class Panel:
         ]
         if proto == "dnstt":
             rows.append([btn(t("📡 Status & records"), "dnstt")])
+            rows.append([btn(f"📏 {t('DNSTT MTU')} · "
+                             f"{self.mg.dnstt_mtu(state)}", "dnstt|mtu")])
             if state.get("dnstt", {}).get("enabled"):
                 rows.append([btn(t("⏻ Disable DNSTT"), "dnstt|disable")])
         if proto == "openvpn":
@@ -2095,8 +2103,9 @@ class Panel:
                 t("✨ Plain <code>80 / 8080 / 8880</code>"),
             ]
             if spec.get("grpc_service"):
-                lines.append(t("⚡ gRPC <code>2053 · {service}</code>",
+                lines.append(t("⚡ gRPC <code>443 TLS / 80 / 2053 TLS · {service}</code>",
                                service=esc(spec["grpc_service"])))
+                lines.append(f"<i>{esc(t('gRPC links are port-specific (443/80/2053); port 80 has no TLS.'))}</i>")
             if proto == "shadowsocks":
                 lines.append(t("⚫ Direct <code>8388 TCP+UDP</code> · "
                                "<code>{method}</code>",
@@ -2145,7 +2154,9 @@ class Panel:
     def login_screen(self, proto, name):
         mg, state = self.mg, self.state()
         acct = mg.find_account(state, PROTOCOLS[proto][1], name)
-        info = mg.account_login(state, PROTOCOLS[proto][1], acct)
+        info = mg.account_login(
+            state, "dnstt" if proto == "dnstt" else PROTOCOLS[proto][1],
+            acct)
         lines = [t("👥 <b>Check login · {protocol}</b>",
                    protocol=esc(TITLES[proto])), "",
                  f"👤 <code>{esc(name)}</code> · "
@@ -2164,7 +2175,14 @@ class Panel:
                 lines.append(f"  <b>{esc(net)}</b>\n    "
                              f"<code>{esc(', '.join(addrs))}</code>")
         if info["sessions"]:
+            # 🔐 is OpenSSH here; 💧 is Dropbear's icon, and DNSTT
+            # is OpenSSH, not Dropbear. A DNSTT login with sessions
+            # always carries the OpenSSH route.
             lines.append(
+                t("🔐 {count} SSH session(s) ({routes})",
+                  count=info["sessions"],
+                  routes=esc(", ".join(info["routes"])))
+                if proto == "dnstt" else
                 t("💧 {count} SSH session(s) ({routes})",
                   count=info["sessions"],
                   routes=esc(", ".join(info["routes"])))
@@ -2246,7 +2264,8 @@ class Panel:
               nameserver=esc(domain)),
             t("🔐 Public key <code>{key}</code>",
               key=esc(mg._dnstt_pubkey() or t("not set up yet"))),
-            t("💧 Upstream <code>Dropbear 127.0.0.1:143</code>"),
+            t("🔐 Upstream <code>OpenSSH 127.0.0.1:2223</code>"),
+            f"📏 {t('DNSTT MTU')} <code>{mg.dnstt_mtu(state)}</code>",
             "",
             t("<b>DNS records to add</b>"),
             f"A <code>{esc(tns)}</code> → <code>{esc(ip)}</code>",
@@ -2261,12 +2280,35 @@ class Panel:
                            "exist and have propagated.</i>"))
             rows = [[btn(t("🛰 Reconfigure"), "dnstt|setup"),
                      btn(t("🔄 Restart"), "dnstt|restart")],
+                    [btn(f"📏 {t('DNSTT MTU')} · {mg.dnstt_mtu(state)}",
+                         "dnstt|mtu")],
                     [btn(t("⏻ Disable DNSTT"), "dnstt|disable")],
                     [btn(t("⬅️ DNSTT"), "p|dnstt")]]
         else:
             rows = [[btn(t("🛰 Setup DNSTT"), "dnstt|setup")],
+                    [btn(f"📏 {t('DNSTT MTU')} · {mg.dnstt_mtu(state)}",
+                         "dnstt|mtu")],
                     [btn(t("⬅️ DNSTT"), "p|dnstt")]]
         return fit(lines), kb(*rows)
+
+    def dnstt_mtu_screen(self, notice=None):
+        mg, state = self.mg, self.state()
+        current = mg.dnstt_mtu(state)
+        lines = [f"📏 <b>{esc(t('DNSTT MTU'))}</b>"]
+        if notice:
+            lines += ["", notice]
+        lines += ["", t('DNSTT MTU: {p0}', p0=f"<code>{current}</code>"),
+                  "", f"<i>{esc(t(mg.DNSTT_MTU_NOTE))}</i>"]
+        rows = [[btn(("✅ " if mtu == current else "") + t(label),
+                     f"dnstt|mtu|{mtu}")]
+                for mtu, label in mg.DNSTT_MTU_OPTIONS]
+        rows.append([btn(t("⬅️ DNSTT"), "p|dnstt")])
+        return fit(lines), kb(*rows)
+
+    def do_dnstt_mtu(self, value):
+        _result, text = self._capture(self.mg.dnstt, self.state(),
+                                      "mtu", mtu=value)
+        return self.dnstt_mtu_screen("✅ " + esc(text.strip()))
 
     def dnstt_setup_screen(self, error=None):
         state = self.state()
@@ -2907,6 +2949,10 @@ class Panel:
                 flow = {"type": "dnstt_setup", "proto": "dnstt",
                         "step": 0, "data": {}}
                 return self.flow_screen(flow), flow, False
+            if sub == "mtu":
+                if len(parts) > 2:
+                    return self.do_dnstt_mtu(parts[2]), None, True
+                return self.dnstt_mtu_screen(), None, False
             if sub == "restart":
                 return self.do_dnstt_restart(), None, True
             if sub == "disable":

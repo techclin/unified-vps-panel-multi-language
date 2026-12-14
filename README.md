@@ -4,7 +4,8 @@
 
 **[unified-vps-panel](https://github.com/techclin/unified-vps-panel) in 14 languages.**
 
-Same tunnel server, same web panel, same terminal menu, same Telegram panel.
+Same tunnel server (Xray gRPC on 443, 80 and 2053 included), same web
+panel, same terminal menu, same Telegram panel.
 This edition adds one thing: language support.
 
 For the server itself see the

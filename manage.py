@@ -161,6 +161,15 @@ OPENVPN_SERVER_DIR = os.environ.get("VPS_AUTOSCRIPT_OPENVPN_DIR",
                                     "/etc/openvpn/server")
 LIB_DIR = os.environ.get("VPS_AUTOSCRIPT_LIB_DIR",
                          "/usr/local/lib/vps-autoscript")
+# The Ports menu's saved choice, beside state.json but never in it:
+# the installer applies it before any account state exists, and a
+# rerun or update must preserve a closed box exactly as found.
+PORTS_STATE_PATH = os.environ.get("VPS_AUTOSCRIPT_PORTS_STATE",
+                                  f"{ETC_DIR}/ports.json")
+UFW_DEFAULT_PATH = os.environ.get("VPS_AUTOSCRIPT_UFW_DEFAULT",
+                                  "/etc/default/ufw")
+NAT_SCRIPT_PATH = os.environ.get("VPS_AUTOSCRIPT_NAT_SCRIPT",
+                                 f"{LIB_DIR}/nat.sh")
 HYSTERIA_CONFIG = os.environ.get("VPS_AUTOSCRIPT_HYSTERIA_CONFIG",
                                  f"{ETC_DIR}/hysteria.yaml")
 HYSTERIA_BIN = os.environ.get("VPS_AUTOSCRIPT_HYSTERIA_BIN",
@@ -385,6 +394,29 @@ OPTIONAL_SERVICES = ["stunnel4", "stunnel", "vps-autoscript-stunnel",
 # system_info and ports_report say so separately.
 EXPECTED_TCP_PORTS = [22, 80, 109, 143, 443, 445, 777, 1080, 1194, 2053, 2087,
                       2096, 2222, 2223, 8080, 8388, 8443, 8880]
+# Every port this script serves to the internet, the installer's
+# PUBLIC_TCP/PUBLIC_UDP exactly (2083, the web panel, included even
+# when the owner has switched it off: closing the rest must never
+# lock the panel out). Loopback backends are absent on purpose.
+PUBLIC_TCP_PORTS = (22, 80, 109, 143, 443, 445, 777, 1080, 1194, 2053,
+                    2083, 2087, 2096, 2222, 2223, 8080, 8388, 8443, 8880)
+PUBLIC_UDP_PORTS = (53, 443, 1194, 8388)
+# Hysteria2 hopping: incoming UDP here is redirected to 443 by NAT,
+# so a specific-port choice there could never mean what it says.
+HOPPING_PORTS = (20000, 30000)
+# The Ports menu, one registry for terminal, Telegram and web alike:
+# (stable untranslated id, English catalogue key), in menu order.
+PORTS_OPTIONS = (
+    ("view", "View current ports"),
+    ("open-all", "Open all ports not used by the script"),
+    ("close-all", "Close all ports not used by the script"),
+    ("open", "Open a specific port"),
+    ("close", "Close a specific port"),
+)
+PORTS_NOTE = ("Incoming TCP + UDP together. Outgoing always stays "
+              "open, or tunnels and updates would break.")
+PORTS_CLOSE_ALL_WARNING = ("Other apps will become unreachable. "
+                           "Script ports stay open.")
 NAME_RE = re.compile(r"^[a-z_][a-z0-9_-]{1,30}$")
 DOMAIN_RE = re.compile(
     r"^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
@@ -403,7 +435,7 @@ GB = 1024 ** 3  # quotas are sold in "GB"; count 1 GB as 1024 MiB, openly
 SYSTEM_TOOLS = (
     ("service-status", "Service status", "", "read"),
     ("restart-services", "Restart services", "", "job"),
-    ("ports", "Ports", "", "read"),
+    ("ports", "Ports", "", "action"),
     ("system-information", "System information", "", "read"),
     ("bandwidth", "Bandwidth", "vnstat", "read"),
     ("speedtest", "Speedtest (Ookla)", "official", "speedtest"),
@@ -5146,13 +5178,20 @@ def uninstall(state, yes=False):
         # none of that should stop an uninstall. UFW rules are left as
         # they are, as they always have been here, because a port the
         # operator opened themselves is not ours to close.
-        for _ in range(10):
-            if subprocess.run(
-                    ["iptables", "-t", "nat", "-D", "PREROUTING", "-p", "udp",
-                     "--dport", "20000:30000", "-j", "REDIRECT",
-                     "--to-ports", "443"], capture_output=True).returncode:
-                break
-            print(t('removed the UDP 20000:30000 -> 443 redirect'))
+        redirects = (
+            ["iptables", "-t", "nat", "-D", "PREROUTING", "-p", "udp",
+             "-m", "addrtype", "--dst-type", "LOCAL",
+             "--dport", "20000:30000", "-j", "REDIRECT",
+             "--to-ports", "443"],
+            # The broader spelling older installs used.
+            ["iptables", "-t", "nat", "-D", "PREROUTING", "-p", "udp",
+             "--dport", "20000:30000", "-j", "REDIRECT",
+             "--to-ports", "443"])
+        for rule in redirects:
+            for _ in range(10):
+                if subprocess.run(rule, capture_output=True).returncode:
+                    break
+                print(t('removed the UDP 20000:30000 -> 443 redirect'))
     system_run(["systemctl", "daemon-reload"], check=False)
     if not TEST_MODE and shutil.which("sshd"):
         # Our drop-in is gone; prove the remaining config is valid before
@@ -5338,6 +5377,333 @@ def ports_report():
     for row in ports_status():
         print(f"{row['proto']:<7} {row['ports']:<28} "
               f"{t(row['what'])}  [{row['mark']}]")
+
+
+# --- The Ports menu: one saved incoming policy, UFW underneath --------
+# Incoming only, TCP and UDP together, IPv4 and IPv6. Outgoing is
+# always allowed and forwarding always ACCEPT: tunnels, updates and
+# OpenVPN clients would break otherwise, so no choice here touches
+# them. ports.json holds {"mode": "open"|"closed", "specific":
+# {"3000": "open"|"closed"}}; a missing file is the fresh-install
+# default, all open, and an invalid one is a clear error, never a
+# silent reset to open. Specific ports are managed exceptions in
+# either mode (a deny pair under all-open, an allow pair under
+# script-only, and the redundant pair too, so the choice survives
+# and is visible in UFW either way); open-all and close-all clear
+# them. There is no ufw reset and no erasing of rules this script
+# did not manage, beyond the exact contrary rule (same direction,
+# port and protocol, opposite action) for a port it manages, which
+# _apply_ports must delete or UFW would keep it and skip the managed
+# rule: an operator's other explicit UFW rules can still override
+# the default policy, before.rules and custom iptables can override
+# more, and a rule identical to a managed one is indistinguishable
+# from it, so deleting the managed rule deletes that copy too.
+# fail2ban bans and the SOCKS limit DROP live in
+# INPUT ahead of UFW and keep winning; internal backends stay
+# loopback-bound in every mode.
+
+def _invalid_ports_state():
+    die(t('the ports setting in {p0} is invalid; fix that file by hand, nothing was changed', p0=PORTS_STATE_PATH))
+
+
+def validate_specific_port(port):
+    """One specific port, as an int, or die. Integers 1-65535 only:
+    script ports (the TCP/UDP union, because a choice is a pair) and
+    the Hysteria2 hopping range are refused, never quietly ignored."""
+    if isinstance(port, bool):
+        die(t('port must be a whole number from 1 to 65535'))
+    if isinstance(port, str):
+        text = port.strip()
+        if not re.fullmatch(r"[0-9]+", text):
+            die(t('port must be a whole number from 1 to 65535'))
+        port = int(text)
+    if not isinstance(port, int) or not 1 <= port <= 65535:
+        die(t('port must be a whole number from 1 to 65535'))
+    if port in PUBLIC_TCP_PORTS or port in PUBLIC_UDP_PORTS:
+        die(t('port {p0} is used by the script and cannot be changed here',
+              p0=port))
+    if HOPPING_PORTS[0] <= port <= HOPPING_PORTS[1]:
+        die(t('ports 20000-30000 are Hysteria2 port hopping (UDP is redirected to 443) and cannot be changed here'))
+    return port
+
+
+def ports_settings():
+    """The saved choice. Missing is all open; anything unreadable or
+    not exactly the documented shape is an error, so a typo can
+    never silently reopen a box the owner closed."""
+    try:
+        with open(PORTS_STATE_PATH, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return {"mode": "open", "specific": {}}
+    except (OSError, ValueError):
+        _invalid_ports_state()
+    if (not isinstance(data, dict) or set(data) != {"mode", "specific"}
+            or data["mode"] not in ("open", "closed")
+            or not isinstance(data["specific"], dict)):
+        _invalid_ports_state()
+    specific = {}
+    for key, value in data["specific"].items():
+        if value not in ("open", "closed"):
+            _invalid_ports_state()
+        try:
+            port = validate_specific_port(key)
+        except ManageError:
+            _invalid_ports_state()
+        if str(port) in specific:
+            _invalid_ports_state()
+        specific[str(port)] = value
+    return {"mode": data["mode"], "specific": specific}
+
+
+def _save_ports_settings(settings):
+    specific = {key: settings["specific"][key]
+                for key in sorted(settings["specific"], key=int)}
+    atomic_write(PORTS_STATE_PATH,
+                 json.dumps({"mode": settings["mode"],
+                             "specific": specific}, indent=2) + "\n",
+                 0o600)
+
+
+def ports_setting_lines(settings=None):
+    """The status every surface shows, in the panel language."""
+    settings = ports_settings() if settings is None else settings
+    lines = [t('All ports open') if settings["mode"] == "open"
+             else t('Script ports only')]
+    for value, label in (("open", 'Specific opened'),
+                         ("closed", 'Specific closed')):
+        ports = sorted(int(p) for p, v in settings["specific"].items()
+                       if v == value)
+        lines.append(t(label) + ": "
+                     + (", ".join(map(str, ports)) or t('none')))
+    lines += [t('Outgoing open'), t(PORTS_NOTE)]
+    return lines
+
+
+def _ufw(*args, check=True):
+    """One UFW command, mockable in tests and a no-op in test mode.
+    LC_ALL=C, so status words are the ones parsed below in every
+    panel language."""
+    cmd = ["ufw", *args]
+    if TEST_MODE:
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    try:
+        result = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=60,
+            env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        die(t('UFW command failed: {p0}', p0=exc))
+    if check and result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        die(t('UFW command failed: {p0}',
+              p0=detail[-300:] or " ".join(cmd)))
+    return result
+
+
+def _ufw_defaults_file():
+    """IPV6=yes and forward ACCEPT in /etc/default/ufw, every other
+    line left alone. Done before any rule, so rules are written for
+    both families from the start."""
+    try:
+        with open(UFW_DEFAULT_PATH, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError as exc:
+        if TEST_MODE:
+            return
+        die(t('UFW command failed: {p0}', p0=exc))
+    for key, line in (("IPV6", "IPV6=yes"),
+                      ("DEFAULT_FORWARD_POLICY",
+                       'DEFAULT_FORWARD_POLICY="ACCEPT"')):
+        if re.search(rf"(?m)^{key}=.*$", text):
+            text = re.sub(rf"(?m)^{key}=.*$", line, text)
+        else:
+            text = text.rstrip("\n") + "\n" + line + "\n"
+    atomic_write(UFW_DEFAULT_PATH, text, 0o644)
+
+
+def _script_port_rules():
+    return ([("allow", str(p), "tcp") for p in PUBLIC_TCP_PORTS]
+            + [("allow", str(p), "udp") for p in PUBLIC_UDP_PORTS]
+            + [("allow", "20000:30000", "udp")])
+
+
+def _specific_port_rules(specific):
+    rules = []
+    for key in sorted(specific, key=int):
+        action = "allow" if specific[key] == "open" else "deny"
+        rules += [(action, key, "tcp"), (action, key, "udp")]
+    return rules
+
+
+def _contrary_port_rules(rules):
+    return [("deny" if action == "allow" else "allow", port, proto)
+            for action, port, proto in rules]
+
+
+def _add_port_rules(rules):
+    # Prepended, so a managed choice wins over an operator rule
+    # already in UFW's user chain. A rule UFW counts as the same one
+    # is skipped where it stands, and live UFW counts the opposite
+    # action for the same direction, port and protocol as the same
+    # rule (see _apply_ports), so the caller deletes the exact
+    # contrary rule before adding anything here.
+    for action, port, proto in rules:
+        _ufw("prepend", action, "in", f"{port}/{proto}")
+
+
+def _delete_port_rules(rules):
+    # The exact managed rule only; absent is fine (a fresh box, or
+    # the operator already removed it), so no check.
+    for action, port, proto in dict.fromkeys(rules):
+        _ufw("--force", "delete", action, "in", f"{port}/{proto}",
+             check=False)
+
+
+def _apply_ports(old, new):
+    """Make UFW match `new`, in an order that never locks the owner
+    out and never briefly opens a closed box. Contrary rules go
+    first, before any rule they oppose is added (below); closing
+    then adds the script allows (and the specific pairs) before the
+    default becomes deny, and opening puts the specific pairs in,
+    flips the default to allow, and only then deletes the script
+    allows. Specific pairs the new setting no longer carries go
+    last either way, so a port closed on purpose is never opened on
+    the way through, and unrelated operator rules are never touched.
+
+    Contrary first is not a preference. Live UFW on Ubuntu 22.04
+    (2026-12-16) treats allow and deny for the same direction, port
+    and protocol as the same existing rule: prepending a deny where
+    the allow stands prints "Skipping inserting existing rule" and
+    keeps only the allow, so adding first and deleting the contrary
+    rule afterwards left a flipped specific port with no rule at
+    all, reachable under all-open and blocked under script-only.
+    Deleting it first is safe: removing an allow on the way to a
+    deny opens nothing, and removing a deny on the way to an allow
+    opens only what the requested allow opens anyway. It runs on
+    the installer's apply too, where old and new are the same
+    setting but an operator's opposite rule may still stand, and in
+    closed mode it covers the script ports, so an operator's deny
+    cannot keep a script port shut under script-only."""
+    _ufw_defaults_file()
+    was_active = "Status: active" in _ufw("status", check=False).stdout
+    specific = _specific_port_rules(new["specific"])
+    # Removed pairs only: a flipped pair is the contrary rule of the
+    # new one, already deleted before the new one is added.
+    stale = _specific_port_rules(
+        {p: v for p, v in old["specific"].items()
+         if p not in new["specific"]})
+    if new["mode"] == "closed":
+        script = _script_port_rules()
+        _delete_port_rules(_contrary_port_rules(script + specific))
+        _add_port_rules(script + specific)
+        _ufw("default", "deny", "incoming")
+    else:
+        _delete_port_rules(_contrary_port_rules(specific))
+        _add_port_rules(specific)
+        _ufw("default", "allow", "incoming")
+    _ufw("default", "allow", "outgoing")
+    if not was_active:
+        _ufw("--force", "enable")
+    if new["mode"] == "open":
+        # Redundant under an allow default, and an explicit ACCEPT
+        # is one more thing to reason about beside bans and drops.
+        _delete_port_rules(_script_port_rules())
+    _delete_port_rules(stale)
+    if os.path.isfile(NAT_SCRIPT_PATH) and os.access(NAT_SCRIPT_PATH,
+                                                     os.X_OK):
+        # Hopping and OpenVPN NAT, in case enabling UFW flushed them.
+        system_run([NAT_SCRIPT_PATH], check=False)
+    if not was_active:
+        # Enabling an inactive UFW can flush or reorder INPUT, and
+        # the session watcher caches what it synced: restart both
+        # (try-restart is a no-op where they are not running) so
+        # fail2ban bans and the SOCKS limit are back ahead of UFW.
+        for unit in ("fail2ban", "vps-autoscript-session-watch"):
+            system_run(["systemctl", "try-restart", unit], check=False)
+
+
+def apply_ports_settings():
+    """The installer's entry point: the saved choice, or all open
+    where there is none, applied and written back explicitly."""
+    settings = ports_settings()
+    _apply_ports(settings, settings)
+    _save_ports_settings(settings)
+    return settings
+
+
+def change_ports(action, port=None):
+    """open-all, close-all, or one specific port. The file is
+    written only after UFW took the change, so a failed command
+    never claims a policy that is not there. Confirmation for
+    close-all is each surface's own (typed YES, a button, --yes)."""
+    old = ports_settings()
+    if action in ("open-all", "close-all"):
+        new = {"mode": "open" if action == "open-all" else "closed",
+               "specific": {}}
+    elif action in ("open", "close"):
+        port = validate_specific_port(port)
+        new = {"mode": old["mode"], "specific": dict(old["specific"])}
+        new["specific"][str(port)] = ("open" if action == "open"
+                                      else "closed")
+    else:
+        die(t('usage: menu ports [status|open-all|close-all --yes|open N|close N|apply|verify]'))
+    _apply_ports(old, new)
+    _save_ports_settings(new)
+    if action == "open-all":
+        print(t('All ports open'))
+    elif action == "close-all":
+        print(t('Script ports only'))
+    elif action == "open":
+        print(t('Port {p0} opened (TCP + UDP).', p0=port))
+    else:
+        print(t('Port {p0} closed (TCP + UDP).', p0=port))
+    return new
+
+
+def ports_verify(settings=None):
+    """UFW really carries the saved policy: active, incoming per
+    the mode, outgoing allow, IPv6 on, forwarding ACCEPT. The
+    installer's verification; rule-by-rule and live external drop
+    proof are a real box's job, not a status parse."""
+    settings = ports_settings() if settings is None else settings
+    status = _ufw("status", "verbose", check=False).stdout
+    incoming = "allow" if settings["mode"] == "open" else "deny"
+    try:
+        with open(UFW_DEFAULT_PATH, encoding="utf-8") as fh:
+            defaults = fh.read()
+    except OSError:
+        return False
+    return bool(
+        re.search(r"(?m)^Status: active", status)
+        and re.search(rf"(?m)^Default: {incoming} \(incoming\), "
+                      r"allow \(outgoing\)", status)
+        and re.search(r"(?m)^IPV6=yes$", defaults)
+        and re.search(r'(?m)^DEFAULT_FORWARD_POLICY="ACCEPT"$',
+                      defaults))
+
+
+def ports_command(action="status", port=None, yes=False):
+    """menu ports [status|open-all|close-all --yes|open N|close N|
+    apply|verify]. No account state needed: the installer applies
+    and verifies this before any state exists."""
+    if action in ("open", "close") and port is None:
+        die(t('usage: menu ports [status|open-all|close-all --yes|open N|close N|apply|verify]'))
+    if action not in ("open", "close") and port is not None:
+        die(t('usage: menu ports [status|open-all|close-all --yes|open N|close N|apply|verify]'))
+    if action == "status":
+        print("\n".join(ports_setting_lines()) + "\n")
+        ports_report()
+    elif action == "apply":
+        print("\n".join(ports_setting_lines(apply_ports_settings())))
+    elif action == "verify":
+        if not ports_verify():
+            die(t('UFW does not match the saved ports setting'))
+        print(t('UFW ports setting verified'))
+    elif action == "close-all" and not yes:
+        die(t(PORTS_CLOSE_ALL_WARNING) + " "
+            + t('not run: use menu ports close-all --yes'))
+    else:
+        change_ports(action, port)
 
 
 def interface_counters():
@@ -9038,6 +9404,42 @@ def _terminal_ports():
                 for r in group])
 
 
+def _ports_menu(state):
+    """Option 3: the saved policy above the five PORTS_OPTIONS, the
+    same names and order as Telegram and the web panel. Status is
+    reread every visit, so a change is never shown stale; 0 is Back
+    to the exact group, as every terminal submenu does it."""
+    def close_all():
+        print("  🟡 " + t(PORTS_CLOSE_ALL_WARNING))
+        if _ask(t('Type YES to go ahead')) == "YES":
+            change_ports("close-all")
+        else:
+            print(t('  cancelled'))
+
+    actions = {
+        "view": _terminal_ports,
+        "open-all": lambda: change_ports("open-all"),
+        "close-all": close_all,
+        "open": lambda: change_ports(
+            "open", _ask(t('Port number (1-65535)'))),
+        "close": lambda: change_ports(
+            "close", _ask(t('Port number (1-65535)'))),
+    }
+    while True:
+        _clear()
+        width = _term_width()
+        print("\n".join(_mini_header(state, t('Ports'), width,
+                                     note=t('System & Tools'))))
+        _result_box(t('Status'), ports_setting_lines(), width)
+        print("\n".join(_menu_box(
+            t('MENU'), [(t(label), "") for _id, label in PORTS_OPTIONS],
+            width)))
+        index = _choose(PORTS_OPTIONS)
+        if index is None:
+            return
+        _run_action(actions[PORTS_OPTIONS[index][0]])
+
+
 def _terminal_system_info(state):
     data = system_info_data(state)
     rows = [_label_row(t('Domain'), data["domain"]),
@@ -9318,7 +9720,7 @@ def _system_menu(state):
     functions = {
         "service-status": lambda: _terminal_service_status(state),
         "restart-services": restart_services,
-        "ports": _terminal_ports,
+        "ports": lambda: _ports_menu(state),
         "system-information": lambda: _terminal_system_info(state),
         "bandwidth": _terminal_bandwidth,
         "speedtest": lambda: speedtest(),
@@ -9691,9 +10093,16 @@ def build_parser():
     p.add_argument("--reset-usage", action="store_true")
     sub.add_parser("prune", aliases=["delete-expired"])
     for name in ("enforce", "status", "restart", "cert-renew",
-                 "system-info", "ports", "bandwidth", "clear-cache",
+                 "system-info", "bandwidth", "clear-cache",
                  "clear-logs", "fix-cert", "udp-status", "watch-sessions"):
         sub.add_parser(name)
+    # Commands stay English in every language; the answers do not.
+    p = sub.add_parser("ports")
+    p.add_argument("action", nargs="?", default="status",
+                   choices=("status", "open-all", "close-all", "open",
+                            "close", "apply", "verify"))
+    p.add_argument("port", nargs="?")
+    p.add_argument("--yes", action="store_true")
     p = sub.add_parser("online", aliases=["check-login"])
     p.add_argument("kind", nargs="?")
     p = sub.add_parser("check-limit", aliases=["quota"])
@@ -9804,6 +10213,11 @@ def main(argv=None):
     if args.command == "version":
         version_report()   # the marker alone; no state needed
         return 0
+    if args.command == "ports":
+        # ports.json alone; the installer applies it before any
+        # account state exists, so this never loads state.
+        ports_command(args.action, args.port, args.yes)
+        return 0
     state = load_state()
     command = {"check-login": "online", "quota": "check-limit",
                "xp": "expired", "tendang": "kick",
@@ -9876,8 +10290,6 @@ def main(argv=None):
                            normalize_kind(args.kind) if args.kind else None)
     elif command == "expired":
         expired_report(state, args.within_days)
-    elif command == "ports":
-        ports_report()
     elif command == "bandwidth":
         bandwidth()
     elif command == "clear-cache":

@@ -813,10 +813,28 @@ class Panel:
                         "state.</i>"))
         return self.quic_screen(notice)
 
-    def ports_screen(self):
+    def ports_screen(self, notice=None):
+        """Option 3: the saved policy, then manage.PORTS_OPTIONS in
+        terminal order. Callback data stays short ASCII."""
         self.refresh_language()
-        return fit(self._ports_lines()), self._system_rows(
-            "ports", [btn(t("🔄 Refresh"), "ports")])
+        lines = [self._system_title("ports")]
+        if notice:
+            lines += ["", notice]
+        setting = self.mg.ports_setting_lines()
+        lines += ["", f"<b>{esc(setting[0])}</b>"]
+        lines += [esc(line) for line in setting[1:-1]]
+        lines += ["", f"<i>{esc(setting[-1])}</i>"]
+        rows = [[btn(f"{number}. {t(label)}", f"st|ports|{option}")]
+                for number, (option, label)
+                in enumerate(self.mg.PORTS_OPTIONS, 1)]
+        return fit(lines), self._system_rows("ports", *rows)
+
+    def _ports_view_screen(self):
+        self.refresh_language()
+        return fit(self._ports_lines()), kb(
+            [btn(t("🔄 Refresh"), "st|ports|view")],
+            [btn(t("⬅️ Back"), "st|ports"),
+             btn(t("⚡ Main menu"), "menu")])
 
     # -- System & Tools -----------------------------------------------------
     # The 19 terminal options, from manage.SYSTEM_TOOLS and nothing else:
@@ -1303,6 +1321,7 @@ class Panel:
                           "file, or anything else to cancel."),
             "delete": t("Type <b>DELETE</b> to go ahead, or anything "
                         "else to cancel."),
+            "port": f"🔌 {esc(t('Port number (1-65535)'))}?",
         }
         lines = [self._system_title(tool_id), ""]
         if flow["data"].get("heading"):
@@ -1315,6 +1334,11 @@ class Panel:
     def _advance_system_flow(self, flow, text):
         mg, tool_id, step = self.mg, flow["tool"], flow["step"]
         try:
+            if step == "port":
+                with mg.system_mutation_lock():
+                    _r, out = self._capture(
+                        mg.change_ports, flow["data"]["action"], text)
+                return self.ports_screen(f"✅ {esc(out.strip())}"), True
             if step == "domain":
                 old = mg.check_new_domain(self.state(), text)
                 extra = ["", f"<b>{esc(old)}</b> → <b>{esc(text)}</b>"]
@@ -1430,6 +1454,31 @@ class Panel:
         sub = parts[2] if len(parts) > 2 else None
         if sub is None:
             return self.system_tool_screen(tool_id), None, False
+        if tool_id == "ports" and sub == "view":
+            return self._ports_view_screen(), None, False
+        if tool_id == "ports" and sub == "open-all":
+            with mg.system_mutation_lock():
+                _r, out = self._capture(mg.change_ports, "open-all")
+            return self.ports_screen(f"✅ {esc(out.strip())}"), None, True
+        if tool_id == "ports" and sub == "close-all":
+            label = dict(mg.PORTS_OPTIONS)["close-all"]
+            screen = (fit([self._system_title(tool_id), "",
+                           f"<b>{esc(t(label))}</b>", "",
+                           "🟡 " + esc(t(mg.PORTS_CLOSE_ALL_WARNING))]),
+                      kb([btn("✅ " + t("Yes"), "st|ports|close-allyes")],
+                         [btn(t("⬅️ Back"), "st|ports"),
+                          btn(t("⚡ Main menu"), "menu")]))
+            return screen, None, False
+        if tool_id == "ports" and sub == "close-allyes":
+            with mg.system_mutation_lock():
+                _r, out = self._capture(mg.change_ports, "close-all")
+            return self.ports_screen(f"✅ {esc(out.strip())}"), None, True
+        if tool_id == "ports" and sub in ("open", "close"):
+            label = dict(mg.PORTS_OPTIONS)[sub]
+            flow = self._system_flow(
+                tool_id, "port",
+                {"action": sub, "heading": f"<b>{esc(t(label))}</b>"})
+            return self._system_flow_screen(flow), flow, False
         if tool_id == "change-domain" and sub == "form":
             flow = self._system_flow(tool_id, "domain")
             return self._system_flow_screen(flow), flow, False

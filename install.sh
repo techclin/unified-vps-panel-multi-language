@@ -70,23 +70,23 @@ set -Eeuo pipefail
 # panels read it back from the marker written after verification and
 # from versions.json; they never carry a copy of their own.
 SCRIPT_EDITION="unified-vps-panel-multi-language"
-SCRIPT_VERSION="1.0.2"
+SCRIPT_VERSION="1.0.3"
 
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
 # ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py or web_panel.py
 # changes.
-MANAGE_SHA256="1c70ac527fdb03c42802e7752335db01b2c80347de5a6a16ebd45a692e20e129"
-I18N_SHA256="f230ece85d4b6f0ac0aac9d699a0d170e30a095fb3b30c652cbd56ea705500e7"
+MANAGE_SHA256="3360317e1046430a27503ccf1a4601033605a95578d82ad046e2b023992ddc36"
+I18N_SHA256="53ae8f4ede706fef95c58bcec46e3f02852b1664ba6859931cfb86cb98496cac"
 WS_SHA256="6cc655106eb292e8b0da00cbe2f38b770f16bd80c10bc675a6562db5a3d0714a"
-TELEGRAM_SHA256="bd572d74723ebd7142f073cc83dd1ab6c07611d8c67a06814df8eadcf1a794d1"
+TELEGRAM_SHA256="f605042ccb44ae4407dac81d7e464af7e3aa398a035c211b7deadea219297284"
 UDP53_SHA256="978c4dcd8d35fd330e22f2773d924d8dc250123b014fd6ba1c56492ac32547b7"
 PAYLOAD_SHA256="4045138956e092ea84777af876c61c963b168ada0b96e9fe1c2440dfe7862830"
 # fetch_component requires an exact pin for every component, so a stale
 # or all-zeros hash refuses the install instead of running unverified
 # code. Update each pin in the same commit as its component.
-PANEL_SHA256="f1270bfa2430f399e25f07ac9a92d311b96f8c7ea2f9b0ee2d355729c81e9525"
+PANEL_SHA256="135abb1a669128436fc359fa4013c047ace85856ed99ad3af215db391204c0de"
 
 # Upstream tunnel daemons, pinned exactly. Hysteria2 v2.14.0 (MIT), the
 # plain linux-amd64 asset (not the AVX build, which older VPS CPUs cannot
@@ -140,11 +140,13 @@ write_version_marker() {
     mv -f "$tmp" "$STATE_DIR/version.json"
 }
 # === END VERSION MARKER ================================================
-# Every port a client may reach from the internet. Loopback backends
+# Every port this script serves to the internet (manage.py carries
+# the same list for the Ports menu, where these stay open in every
+# mode; this copy is for verification). Loopback backends
 # (10001-10016, 10053, 10080, 10085, 7100/7200/7300) are deliberately
-# absent. The Hysteria2 hopping range 20000-30000/udp is opened with
-# the firewall below; it has no listening socket of its own. 2083 is
-# the HTTPS web panel: the firewall opens it here, but verification
+# absent. The Hysteria2 hopping range 20000-30000/udp is a NAT
+# redirect below; it has no listening socket of its own. 2083 is
+# the HTTPS web panel, but verification
 # only expects a listener once the owner has set a panel password, so
 # an unconfigured panel never fails an install.
 PANEL_PORT=2083
@@ -218,7 +220,7 @@ MSG_en[install_cancelled]='installation cancelled'
 MSG_en[dns_skipped]='DNS check skipped at the operator'"'"'s request; TLS will fail if DNS is wrong'
 MSG_en[dns_cancelled]='installation cancelled; fix DNS and rerun ./install.sh'
 MSG_en[dns_enter_choice]='Please enter r, d, s or q.'
-MSG_en[configuring_ufw]='Configuring UFW (SSH first, then the tunnel ports)'
+MSG_en[configuring_ufw]='Configuring UFW ports (TCP + UDP; all open by default)'
 MSG_en[component_empty]='%s downloaded empty'
 MSG_en[component_hash]='%s hash mismatch (got %s). If you edited the component, update its sha256 in install.sh in the same commit.'
 MSG_en[fetching_components]='Fetching and verifying components'
@@ -306,6 +308,7 @@ MSG_en[port_not_listening_loopback]='%s/%s not listening on loopback'
 MSG_en[mux_listening]='53/udp multiplexer on %s'
 MSG_en[mux_not_listening]='53/udp multiplexer not listening on %s'
 MSG_en[hopping_redirect]='Hysteria2 hopping redirect 20000-30000 -> 443'
+MSG_en[ufw_ports_setting]='UFW ports setting applied (TCP + UDP)'
 MSG_en[hysteria_binary_ok]='Hysteria2 %s binary, pinned hash'
 MSG_en[hysteria_binary_missing]='Hysteria2 binary missing or not the pinned %s'
 MSG_en[binary_label]='%s binary'
@@ -394,7 +397,7 @@ MSG_es[config_label]='configuración %s'
 MSG_es[configuring_dropbear]='Configurando Dropbear en 109/143'
 MSG_es[configuring_socks5]='Configurando SOCKS5 autenticado (Dante) en 1080'
 MSG_es[configuring_stunnel]='Configurando stunnel SSH-SSL en 445/777'
-MSG_es[configuring_ufw]='Configurando UFW (SSH primero, luego los puertos de túnel)'
+MSG_es[configuring_ufw]='Configurando los puertos de UFW (TCP + UDP; todos abiertos por defecto)'
 MSG_es[dns_cancelled]='instalación cancelada; corrige el DNS y vuelve a ejecutar ./install.sh'
 MSG_es[dns_choice_prompt]='Corrige el registro A y elige: [r] reintentar  [d] otro dominio  [s] omitir comprobación DNS  [q] salir:'
 MSG_es[dns_enter_choice]='Introduce r, d, s o q.'
@@ -425,6 +428,7 @@ MSG_es[existing_state]='Estado existente encontrado; se conservan las cuentas, s
 MSG_es[fetching_components]='Obteniendo y verificando componentes'
 MSG_es[go_missing]='golang-1.23 instalado pero falta %s'
 MSG_es[hopping_redirect]='Redirección de salto Hysteria2 20000-30000 -> 443'
+MSG_es[ufw_ports_setting]='Ajuste de puertos de UFW aplicado (TCP + UDP)'
 MSG_es[hysteria_binary_missing]='Falta el binario Hysteria2 o no es el fijado %s'
 MSG_es[hysteria_binary_ok]='Binario Hysteria2 %s, hash fijado'
 MSG_es[hysteria_download_failed]='La descarga de Hysteria2 falló: %s'
@@ -579,7 +583,7 @@ MSG_id[install_cancelled]='instalasi dibatalkan'
 MSG_id[dns_skipped]='pemeriksaan DNS dilewati atas permintaan operator; TLS akan gagal jika DNS salah'
 MSG_id[dns_cancelled]='instalasi dibatalkan; perbaiki DNS dan jalankan ulang ./install.sh'
 MSG_id[dns_enter_choice]='Masukkan r, d, s, atau q.'
-MSG_id[configuring_ufw]='Mengonfigurasi UFW (SSH dulu, lalu port tunnel)'
+MSG_id[configuring_ufw]='Mengonfigurasi port UFW (TCP + UDP; semua terbuka secara default)'
 MSG_id[component_empty]='%s terunduh kosong'
 MSG_id[component_hash]='hash %s tidak cocok (didapat %s). Jika Anda mengedit komponennya, perbarui sha256-nya di install.sh dalam commit yang sama.'
 MSG_id[fetching_components]='Mengambil dan memverifikasi komponen'
@@ -667,6 +671,7 @@ MSG_id[port_not_listening_loopback]='%s/%s tidak mendengarkan di loopback'
 MSG_id[mux_listening]='Multiplexer 53/udp di %s'
 MSG_id[mux_not_listening]='Multiplexer 53/udp tidak mendengarkan di %s'
 MSG_id[hopping_redirect]='Redirect hopping Hysteria2 20000-30000 -> 443'
+MSG_id[ufw_ports_setting]='Pengaturan port UFW diterapkan (TCP + UDP)'
 MSG_id[hysteria_binary_ok]='Biner Hysteria2 %s, hash yang ditetapkan'
 MSG_id[hysteria_binary_missing]='Biner Hysteria2 tidak ada atau bukan %s yang ditetapkan'
 MSG_id[binary_label]='biner %s'
@@ -759,7 +764,7 @@ MSG_ms[install_cancelled]='pemasangan dibatalkan'
 MSG_ms[dns_skipped]='Semakan DNS dilangkau atas permintaan operator; TLS akan gagal jika DNS salah'
 MSG_ms[dns_cancelled]='pemasangan dibatalkan; baiki DNS dan jalankan semula ./install.sh'
 MSG_ms[dns_enter_choice]='Sila masukkan r, d, s atau q.'
-MSG_ms[configuring_ufw]='Mengkonfigurasi UFW (SSH dahulu, kemudian port terowong)'
+MSG_ms[configuring_ufw]='Mengkonfigurasi port UFW (TCP + UDP; semua terbuka secara lalai)'
 MSG_ms[component_empty]='%s dimuat turun kosong'
 MSG_ms[component_hash]='hash %s tidak sepadan (dapat %s). Jika anda mengedit komponen, kemas kini sha256-nya dalam install.sh dalam commit sama.'
 MSG_ms[fetching_components]='Mengambil dan mengesahkan komponen'
@@ -847,6 +852,7 @@ MSG_ms[port_not_listening_loopback]='%s/%s tidak mendengar pada loopback'
 MSG_ms[mux_listening]='multiplexer 53/udp pada %s'
 MSG_ms[mux_not_listening]='multiplexer 53/udp tidak mendengar pada %s'
 MSG_ms[hopping_redirect]='Lencongan hopping Hysteria2 20000-30000 -> 443'
+MSG_ms[ufw_ports_setting]='Tetapan port UFW digunakan (TCP + UDP)'
 MSG_ms[hysteria_binary_ok]='Binari Hysteria2 %s, hash dipin'
 MSG_ms[hysteria_binary_missing]='Binari Hysteria2 tiada atau bukan %s yang dipin'
 MSG_ms[binary_label]='binari %s'
@@ -939,7 +945,7 @@ MSG_fr[install_cancelled]='installation annulée'
 MSG_fr[dns_skipped]='vérification DNS ignorée à la demande de l'\''opérateur ; TLS échouera si le DNS est incorrect'
 MSG_fr[dns_cancelled]='installation annulée ; corrigez le DNS et relancez ./install.sh'
 MSG_fr[dns_enter_choice]='Veuillez entrer r, d, s ou q.'
-MSG_fr[configuring_ufw]='Configuration d'\''UFW (SSH d'\''abord, puis les ports de tunnel)'
+MSG_fr[configuring_ufw]='Configuration des ports UFW (TCP + UDP ; tous ouverts par défaut)'
 MSG_fr[component_empty]='%s téléchargé vide'
 MSG_fr[component_hash]='hachage de %s non concordant (obtenu %s). Si vous avez modifié le composant, mettez à jour son sha256 dans install.sh dans le même commit.'
 MSG_fr[fetching_components]='Récupération et vérification des composants'
@@ -1027,6 +1033,7 @@ MSG_fr[port_not_listening_loopback]='%s/%s pas en écoute en loopback'
 MSG_fr[mux_listening]='multiplexeur 53/udp sur %s'
 MSG_fr[mux_not_listening]='multiplexeur 53/udp pas en écoute sur %s'
 MSG_fr[hopping_redirect]='redirection de sauts Hysteria2 20000-30000 -> 443'
+MSG_fr[ufw_ports_setting]='Réglage des ports UFW appliqué (TCP + UDP)'
 MSG_fr[hysteria_binary_ok]='binaire Hysteria2 %s, hachage épinglé'
 MSG_fr[hysteria_binary_missing]='binaire Hysteria2 absent ou pas l'\''épinglé %s'
 MSG_fr[binary_label]='binaire %s'
@@ -1119,7 +1126,7 @@ MSG_pt_BR[install_cancelled]='instalação cancelada'
 MSG_pt_BR[dns_skipped]='verificação de DNS pulada a pedido do operador; o TLS falhará se o DNS estiver errado'
 MSG_pt_BR[dns_cancelled]='instalação cancelada; corrija o DNS e execute ./install.sh novamente'
 MSG_pt_BR[dns_enter_choice]='Digite r, d, s ou q.'
-MSG_pt_BR[configuring_ufw]='Configurando o UFW (SSH primeiro, depois as portas dos túneis)'
+MSG_pt_BR[configuring_ufw]='Configurando as portas do UFW (TCP + UDP; todas abertas por padrão)'
 MSG_pt_BR[component_empty]='%s foi baixado vazio'
 MSG_pt_BR[component_hash]='hash de %s não corresponde (obtido %s). Se você editou o componente, atualize o sha256 em install.sh no mesmo commit.'
 MSG_pt_BR[fetching_components]='Buscando e verificando componentes'
@@ -1207,6 +1214,7 @@ MSG_pt_BR[port_not_listening_loopback]='%s/%s não escutando em loopback'
 MSG_pt_BR[mux_listening]='multiplexador 53/udp em %s'
 MSG_pt_BR[mux_not_listening]='multiplexador 53/udp não escutando em %s'
 MSG_pt_BR[hopping_redirect]='Redirecionamento hopping do Hysteria2 20000-30000 -> 443'
+MSG_pt_BR[ufw_ports_setting]='Configuração de portas do UFW aplicada (TCP + UDP)'
 MSG_pt_BR[hysteria_binary_ok]='Binário Hysteria2 %s, hash fixado'
 MSG_pt_BR[hysteria_binary_missing]='Binário do Hysteria2 ausente ou não é o %s fixado'
 MSG_pt_BR[binary_label]='binário de %s'
@@ -1299,7 +1307,7 @@ MSG_ru[install_cancelled]='установка отменена'
 MSG_ru[dns_skipped]='Проверка DNS пропущена по запросу оператора; TLS не удастся, если DNS неверен'
 MSG_ru[dns_cancelled]='установка отменена; исправьте DNS и повторно запустите ./install.sh'
 MSG_ru[dns_enter_choice]='Введите r, d, s или q.'
-MSG_ru[configuring_ufw]='Настройка UFW (сначала SSH, затем порты туннелей)'
+MSG_ru[configuring_ufw]='Настройка портов UFW (TCP + UDP; по умолчанию все открыты)'
 MSG_ru[component_empty]='%s загрузился пустым'
 MSG_ru[component_hash]='хэш %s не совпадает (получен %s). Если вы редактировали компонент, обновите его sha256 в install.sh в том же коммите.'
 MSG_ru[fetching_components]='Получение и проверка компонентов'
@@ -1387,6 +1395,7 @@ MSG_ru[port_not_listening_loopback]='%s/%s не слушает на loopback'
 MSG_ru[mux_listening]='мультиплексор 53/udp на %s'
 MSG_ru[mux_not_listening]='мультиплексор 53/udp не слушает на %s'
 MSG_ru[hopping_redirect]='редирект hopping Hysteria2 20000-30000 -> 443'
+MSG_ru[ufw_ports_setting]='Настройка портов UFW применена (TCP + UDP)'
 MSG_ru[hysteria_binary_ok]='бинарник Hysteria2 %s, закреплённый хэш'
 MSG_ru[hysteria_binary_missing]='Бинарник Hysteria2 отсутствует или не закреплённый %s'
 MSG_ru[binary_label]='бинарник %s'
@@ -1479,7 +1488,7 @@ MSG_ar[install_cancelled]='أُلغي التثبيت'
 MSG_ar[dns_skipped]='تُخطّي فحص DNS بطلب المشغّل؛ سيفشل TLS إن كان DNS خاطئًا'
 MSG_ar[dns_cancelled]='أُلغي التثبيت؛ أصلح DNS وأعد تشغيل ./install.sh'
 MSG_ar[dns_enter_choice]='أدخل r أو d أو s أو q.'
-MSG_ar[configuring_ufw]='تهيئة UFW (SSH أولًا، ثم منافذ النفق)'
+MSG_ar[configuring_ufw]='تهيئة منافذ UFW (TCP + UDP؛ جميعها مفتوحة افتراضيًا)'
 MSG_ar[component_empty]='نُزّل %s فارغًا'
 MSG_ar[component_hash]='عدم تطابق تجزئة %s (حصلنا على %s). إن حرّرت المكوّن، حدّث sha256 في install.sh في الالتزام نفسه.'
 MSG_ar[fetching_components]='جلب المكوّنات والتحقق منها'
@@ -1567,6 +1576,7 @@ MSG_ar[port_not_listening_loopback]='%s/%s لا يستمع على loopback'
 MSG_ar[mux_listening]='مُجمّع 53/udp على %s'
 MSG_ar[mux_not_listening]='مُجمّع 53/udp لا يستمع على %s'
 MSG_ar[hopping_redirect]='إعادة توجيه تنقل Hysteria2 20000-30000 -> 443'
+MSG_ar[ufw_ports_setting]='تم تطبيق إعداد منافذ UFW (TCP + UDP)'
 MSG_ar[hysteria_binary_ok]='ملف Hysteria2 %s الثنائي، تجزئة مثبّتة'
 MSG_ar[hysteria_binary_missing]='ملف Hysteria2 الثنائي مفقود أو ليس المثبّت %s'
 MSG_ar[binary_label]='ملف %s الثنائي'
@@ -1659,7 +1669,7 @@ MSG_tr[install_cancelled]='kurulum iptal edildi'
 MSG_tr[dns_skipped]='DNS kontrolü operatörün isteğiyle atlandı; DNS yanlışsa TLS başarısız olacak'
 MSG_tr[dns_cancelled]='kurulum iptal edildi; DNS'\''i düzeltip ./install.sh yeniden çalıştırın'
 MSG_tr[dns_enter_choice]='Lütfen r, d, s veya q girin.'
-MSG_tr[configuring_ufw]='UFW yapılandırılıyor (önce SSH, sonra tünel portları)'
+MSG_tr[configuring_ufw]='UFW portları yapılandırılıyor (TCP + UDP; varsayılan olarak tümü açık)'
 MSG_tr[component_empty]='%s boş indirildi'
 MSG_tr[component_hash]='%s özet uyuşmazlığı (alınan %s). Bileşeni düzenlediyseniz aynı commit'\''te install.sh içindeki sha256'\''sını güncelleyin.'
 MSG_tr[fetching_components]='Bileşenler alınıyor ve doğrulanıyor'
@@ -1747,6 +1757,7 @@ MSG_tr[port_not_listening_loopback]='%s/%s loopback üzerinde dinlemiyor'
 MSG_tr[mux_listening]='53/udp çoklayıcısı %s üzerinde'
 MSG_tr[mux_not_listening]='53/udp çoklayıcısı %s üzerinde dinlemiyor'
 MSG_tr[hopping_redirect]='Hysteria2 atlama yönlendirmesi 20000-30000 -> 443'
+MSG_tr[ufw_ports_setting]='UFW port ayarı uygulandı (TCP + UDP)'
 MSG_tr[hysteria_binary_ok]='Hysteria2 %s ikilisi, sabitlenen özet'
 MSG_tr[hysteria_binary_missing]='Hysteria2 ikilisi eksik veya sabitlenen %s değil'
 MSG_tr[binary_label]='%s ikilisi'
@@ -1839,7 +1850,7 @@ MSG_ur[install_cancelled]='انسٹالیشن منسوخ'
 MSG_ur[dns_skipped]='آپریٹر کی درخواست پر DNS جانچ چھوڑی گئی؛ DNS غلط ہو تو TLS ناکام ہوگا'
 MSG_ur[dns_cancelled]='انسٹالیشن منسوخ؛ DNS ٹھیک کر کے ./install.sh دوبارہ چلائیں'
 MSG_ur[dns_enter_choice]='براہ کرم r، d، s یا q ڈالیں۔'
-MSG_ur[configuring_ufw]='UFW ترتیب دیا جا رہا ہے (پہلے SSH، پھر tunnel پورٹس)'
+MSG_ur[configuring_ufw]='UFW پورٹس ترتیب دیے جا رہے ہیں (TCP + UDP؛ بطور ڈیفالٹ سب کھلے)'
 MSG_ur[component_empty]='%s خالی ڈاؤن لوڈ ہوا'
 MSG_ur[component_hash]='%s hash نہیں ملتا (ملا %s)۔ اگر آپ نے جز میں ترمیم کی ہے تو اسی commit میں install.sh میں اس کا sha256 اپ ڈیٹ کریں۔'
 MSG_ur[fetching_components]='اجزا لائے اور تصدیق کیے جا رہے ہیں'
@@ -1927,6 +1938,7 @@ MSG_ur[port_not_listening_loopback]='%s/%s loopback پر نہیں سن رہا'
 MSG_ur[mux_listening]='%s پر 53/udp multiplexer'
 MSG_ur[mux_not_listening]='%s پر 53/udp multiplexer نہیں سن رہا'
 MSG_ur[hopping_redirect]='Hysteria2 hopping redirect 20000-30000 -> 443'
+MSG_ur[ufw_ports_setting]='UFW پورٹس کی ترتیب لاگو ہو گئی (TCP + UDP)'
 MSG_ur[hysteria_binary_ok]='Hysteria2 %s binary، pinned hash'
 MSG_ur[hysteria_binary_missing]='Hysteria2 binary غائب ہے یا pinned %s نہیں'
 MSG_ur[binary_label]='%s binary'
@@ -2019,7 +2031,7 @@ MSG_hi[install_cancelled]='स्थापना रद्द की गई'
 MSG_hi[dns_skipped]='operator के अनुरोध पर DNS जाँच छोड़ी गई; DNS गलत होने पर TLS विफल होगा'
 MSG_hi[dns_cancelled]='स्थापना रद्द की गई; DNS ठीक करें और ./install.sh फिर चलाएँ'
 MSG_hi[dns_enter_choice]='कृपया r, d, s या q दर्ज करें।'
-MSG_hi[configuring_ufw]='UFW कॉन्फ़िगर किया जा रहा है (पहले SSH, फिर tunnel पोर्ट)'
+MSG_hi[configuring_ufw]='UFW पोर्ट कॉन्फ़िगर किए जा रहे हैं (TCP + UDP; डिफ़ॉल्ट रूप से सब खुले)'
 MSG_hi[component_empty]='%s खाली download हुआ'
 MSG_hi[component_hash]='%s hash मेल नहीं खाता (मिला %s)। यदि आपने component संपादित किया है, तो उसी commit में install.sh में इसका sha256 अपडेट करें।'
 MSG_hi[fetching_components]='Components लाए और सत्यापित किए जा रहे हैं'
@@ -2107,6 +2119,7 @@ MSG_hi[port_not_listening_loopback]='%s/%s loopback पर listening नही�
 MSG_hi[mux_listening]='%s पर 53/udp multiplexer'
 MSG_hi[mux_not_listening]='%s पर 53/udp multiplexer listening नहीं'
 MSG_hi[hopping_redirect]='Hysteria2 hopping redirect 20000-30000 -> 443'
+MSG_hi[ufw_ports_setting]='UFW पोर्ट सेटिंग लागू (TCP + UDP)'
 MSG_hi[hysteria_binary_ok]='Hysteria2 %s binary, pinned hash'
 MSG_hi[hysteria_binary_missing]='Hysteria2 binary गायब या pinned %s नहीं'
 MSG_hi[binary_label]='%s binary'
@@ -2199,7 +2212,7 @@ MSG_zh_CN[install_cancelled]='安装已取消'
 MSG_zh_CN[dns_skipped]='应操作员要求跳过 DNS 检查；如果 DNS 错误，TLS 会失败'
 MSG_zh_CN[dns_cancelled]='安装已取消；请修复 DNS 并重新运行 ./install.sh'
 MSG_zh_CN[dns_enter_choice]='请输入 r、d、s 或 q。'
-MSG_zh_CN[configuring_ufw]='正在配置 UFW（先 SSH，然后隧道端口）'
+MSG_zh_CN[configuring_ufw]='正在配置 UFW 端口（TCP + UDP；默认全部开放）'
 MSG_zh_CN[component_empty]='%s 下载为空'
 MSG_zh_CN[component_hash]='%s 哈希不匹配（得到 %s）。如果您编辑了组件，请在同一提交中更新 install.sh 中其 sha256。'
 MSG_zh_CN[fetching_components]='正在获取和验证组件'
@@ -2287,6 +2300,7 @@ MSG_zh_CN[port_not_listening_loopback]='%s/%s 未在回环上监听'
 MSG_zh_CN[mux_listening]='53/udp 多路复用器在 %s 上'
 MSG_zh_CN[mux_not_listening]='53/udp 多路复用器未在 %s 上监听'
 MSG_zh_CN[hopping_redirect]='Hysteria2 跳跃重定向 20000-30000 -> 443'
+MSG_zh_CN[ufw_ports_setting]='UFW 端口设置已应用（TCP + UDP）'
 MSG_zh_CN[hysteria_binary_ok]='Hysteria2 %s 二进制文件，固定哈希'
 MSG_zh_CN[hysteria_binary_missing]='Hysteria2 二进制文件缺失或不是固定的 %s'
 MSG_zh_CN[binary_label]='%s 二进制文件'
@@ -2379,7 +2393,7 @@ MSG_ko[install_cancelled]='설치 취소됨'
 MSG_ko[dns_skipped]='운영자 요청으로 DNS 검사를 건너뛰었습니다. DNS가 잘못되면 TLS가 실패합니다'
 MSG_ko[dns_cancelled]='설치 취소됨. DNS를 수정하고 ./install.sh를 다시 실행하세요'
 MSG_ko[dns_enter_choice]='r, d, s 또는 q를 입력하세요.'
-MSG_ko[configuring_ufw]='UFW 구성 중(SSH 먼저, 그다음 터널 포트)'
+MSG_ko[configuring_ufw]='UFW 포트 구성 중(TCP + UDP; 기본값 모두 열림)'
 MSG_ko[component_empty]='%s 다운로드 비어 있음'
 MSG_ko[component_hash]='%s 해시 불일치(받음 %s). 구성 요소를 편집했다면 같은 커밋에서 install.sh의 sha256을 업데이트하세요.'
 MSG_ko[fetching_components]='구성 요소 가져오기 및 검증 중'
@@ -2467,6 +2481,7 @@ MSG_ko[port_not_listening_loopback]='%s/%s 루프백에서 수신 중 아님'
 MSG_ko[mux_listening]='%s의 53/udp 멀티플렉서'
 MSG_ko[mux_not_listening]='%s에서 53/udp 멀티플렉서 수신 중 아님'
 MSG_ko[hopping_redirect]='Hysteria2 호핑 리디렉션 20000-30000 -> 443'
+MSG_ko[ufw_ports_setting]='UFW 포트 설정 적용됨(TCP + UDP)'
 MSG_ko[hysteria_binary_ok]='Hysteria2 %s 바이너리, 고정 해시'
 MSG_ko[hysteria_binary_missing]='Hysteria2 바이너리가 없거나 고정된 %s가 아님'
 MSG_ko[binary_label]='%s 바이너리'
@@ -2559,7 +2574,7 @@ MSG_ja[install_cancelled]='インストールをキャンセルしました'
 MSG_ja[dns_skipped]='管理者の要求で DNS チェックをスキップしました。DNS が間違っていると TLS は失敗します'
 MSG_ja[dns_cancelled]='インストールをキャンセルしました。DNS を修正して ./install.sh を再実行してください'
 MSG_ja[dns_enter_choice]='r、d、s、q のいずれかを入力してください。'
-MSG_ja[configuring_ufw]='UFW を設定中（まず SSH、次にトンネルポート）'
+MSG_ja[configuring_ufw]='UFW のポートを設定中（TCP + UDP；デフォルトですべて開放）'
 MSG_ja[component_empty]='%s のダウンロードが空でした'
 MSG_ja[component_hash]='%s のハッシュが一致しません（取得: %s）。コンポーネントを編集した場合は、同じコミットで install.sh の sha256 を更新してください。'
 MSG_ja[fetching_components]='コンポーネントを取得して検証中'
@@ -2647,6 +2662,7 @@ MSG_ja[port_not_listening_loopback]='%s/%s ループバックで待受してい�
 MSG_ja[mux_listening]='53/udp マルチプレクサー（%s 上）'
 MSG_ja[mux_not_listening]='53/udp マルチプレクサーが %s で待受していません'
 MSG_ja[hopping_redirect]='Hysteria2 ホッピングリダイレクト 20000-30000 -> 443'
+MSG_ja[ufw_ports_setting]='UFW のポート設定を適用しました（TCP + UDP）'
 MSG_ja[hysteria_binary_ok]='Hysteria2 %s バイナリ、固定ハッシュ'
 MSG_ja[hysteria_binary_missing]='Hysteria2 バイナリがないか、固定された %s ではありません'
 MSG_ja[binary_label]='%s バイナリ'
@@ -3030,30 +3046,6 @@ while [[ $SKIP_DNS_CHECK -eq 0 ]]; do
     esac
 done
 
-# --- Firewall, before anything else listens. SSH is allowed first, the
-# --- rules are complete before UFW is switched on, and established
-# --- connections are kept by UFW's own base rules, so this cannot cut
-# --- off the session running the installer. Forwarding is allowed as a
-# --- policy because OpenVPN clients are NATed through this box; the
-# --- NAT rules and the hopping redirect live in nat.sh, reapplied on
-# --- boot by
-# --- vps-autoscript-nat.service after UFW, which is our netfilter
-# --- persistence (no separate netfilter-persistent to fight UFW). -----
-log "$(msg configuring_ufw)"
-ufw allow 22/tcp >/dev/null
-for port in "${PUBLIC_TCP[@]}"; do ufw allow "$port/tcp" >/dev/null; done
-for port in "${PUBLIC_UDP[@]}"; do ufw allow "$port/udp" >/dev/null; done
-# Hysteria2 port hopping. The NAT redirect in nat.sh rewrites these to
-# 443 in PREROUTING, before UFW's input chain, so 443/udp is the rule
-# that does the work; the range is opened too so the firewall listing
-# says plainly what this box accepts, and so hopping does not depend on
-# that ordering subtlety.
-ufw allow 20000:30000/udp >/dev/null
-ufw default deny incoming >/dev/null
-ufw default allow outgoing >/dev/null
-sed -i 's/^DEFAULT_FORWARD_POLICY=.*/DEFAULT_FORWARD_POLICY="ACCEPT"/' /etc/default/ufw
-ufw --force enable
-
 # --- Component files: local copies if present, else this repo, always
 # --- hash-verified (an empty or 404 download can never slip through) -----
 fetch_component() {
@@ -3082,6 +3074,33 @@ fetch_component ssh_payload_proxy.py "$PAYLOAD_SHA256" "$LIB_DIR/ssh_payload_pro
 fetch_component web_panel.py "$PANEL_SHA256" "$LIB_DIR/web_panel.py"
 chmod 755 "$LIB_DIR/i18n.py" "$LIB_DIR/manage.py" "$LIB_DIR/ssh_ws_proxy.py" "$LIB_DIR/telegram_bot.py" "$LIB_DIR/udp53_mux.py" "$LIB_DIR/ssh_payload_proxy.py" "$LIB_DIR/web_panel.py"
 ln -sf "$LIB_DIR/manage.py" /usr/local/sbin/menu
+
+# --- Firewall: the saved Ports choice, all open where there is none.
+# --- Components came first on purpose, so this is manage.py's one
+# --- backend (the Ports menu's own), never a second copy in bash:
+# --- a fresh install gets every incoming and outgoing TCP/UDP port
+# --- open, IPv4 and IPv6, and a rerun or update preserves a closed
+# --- or specific-port choice without briefly opening the box on
+# --- the way through. Incoming only is ever closed: outgoing always
+# --- stays open and forwarding ACCEPT (OpenVPN clients are NATed
+# --- through this box), or tunnels and updates would break. UFW
+# --- stays enabled -- fail2ban, the NAT unit's boot ordering and
+# --- netfilter persistence all lean on it -- with no ufw reset and
+# --- no erasing of the operator's own rules, so an explicit operator
+# --- rule can still override the default. Closing adds this
+# --- script's allows (2083 and the hopping range included) before
+# --- the default becomes deny, so the session running this can
+# --- never be cut off; opening flips the default first, then
+# --- deletes the redundant allows, so fail2ban bans and the SOCKS
+# --- limit DROP keep winning. Internal backends are loopback-bound
+# --- in every mode, never UFW-hidden, and the verification below
+# --- checks that by address and the saved policy itself. The NAT
+# --- rules and hopping redirect live in nat.sh, reapplied by the
+# --- backend where it exists and on boot by
+# --- vps-autoscript-nat.service after UFW. ports apply needs no
+# --- account state, which is why it can run this early. -------------
+log "$(msg configuring_ufw)"
+"$LIB_DIR/manage.py" ports apply
 
 # Random path segment for client downloads, generated once and kept.
 # The file is 0600; the nginx site that names it is 0640 root, so local
@@ -4225,26 +4244,32 @@ done
 cat > "$LIB_DIR/nat.sh" <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# Every -C check silences stdout too: iptables-nft prints the matching
+# rule there, so each ports change used to print ten iptables lines.
 IFACE="$(ip -4 route show default | awk '{print $5; exit}')"
 [ -n "$IFACE" ] || { echo "no default interface" >&2; exit 1; }
 for net in 10.8.0.0/24 10.9.0.0/24 10.10.0.0/24; do
-    iptables -t nat -C POSTROUTING -s "$net" -o "$IFACE" -j MASQUERADE 2>/dev/null \
+    iptables -t nat -C POSTROUTING -s "$net" -o "$IFACE" -j MASQUERADE >/dev/null 2>&1 \
         || iptables -t nat -A POSTROUTING -s "$net" -o "$IFACE" -j MASQUERADE
-    iptables -C FORWARD -s "$net" -j ACCEPT 2>/dev/null \
+    iptables -C FORWARD -s "$net" -j ACCEPT >/dev/null 2>&1 \
         || iptables -A FORWARD -s "$net" -j ACCEPT
-    iptables -C FORWARD -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null \
+    iptables -C FORWARD -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT >/dev/null 2>&1 \
         || iptables -A FORWARD -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 done
-# Hysteria2 port hopping: every incoming UDP port in 20000-30000 lands
+# Hysteria2 port hopping: UDP 20000-30000 addressed to this box lands
 # on the one daemon on 443, so a client can hop ports without the server
-# holding ten thousand sockets. No -i interface match, on purpose: this
-# exact rule is the one the menu checks for and uninstall removes, and
-# PREROUTING only ever sees incoming packets, never locally generated
-# ones. The honest cost of no -i is that the range is reserved on every
-# interface, tunnels included: an OpenVPN client sending UDP to some
-# internet host on 20000-30000 is redirected here too.
-iptables -t nat -C PREROUTING -p udp --dport 20000:30000 -j REDIRECT --to-ports 443 2>/dev/null \
-    || iptables -t nat -A PREROUTING -p udp --dport 20000:30000 -j REDIRECT --to-ports 443
+# holding ten thousand sockets. The destination must be local: the old
+# rule had no such match, so an OpenVPN client sending UDP through this
+# box to an internet host on 20000-30000 was redirected here too, which
+# would break the all-outgoing-ports-open promise for forwarded clients.
+# Add the narrow rule first, then remove every copy of the old broad
+# one, so hopping never has a gap on a rerun. Locally generated traffic
+# never sees PREROUTING either way.
+iptables -t nat -C PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:30000 -j REDIRECT --to-ports 443 >/dev/null 2>&1 \
+    || iptables -t nat -A PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:30000 -j REDIRECT --to-ports 443
+while iptables -t nat -D PREROUTING -p udp --dport 20000:30000 -j REDIRECT --to-ports 443 2>/dev/null; do
+    :
+done
 EOF
 chmod 755 "$LIB_DIR/nat.sh"
 cat > /etc/systemd/system/vps-autoscript-nat.service <<EOF
@@ -4318,6 +4343,11 @@ socks pass {
 EOF
 install -d -m 750 -o "$XRAY_USER" -g root /var/log/vps-autoscript
 touch /var/log/vps-autoscript/danted.log
+# Owned like the Xray log beside it: logrotate runs as that user
+# (su $XRAY_USER), and a root-owned 640 danted.log made every
+# daily logrotate fail with Permission denied. Dante's
+# privileged process is root, so it still writes the log.
+chown "$XRAY_USER":root /var/log/vps-autoscript/danted.log
 chmod 640 /var/log/vps-autoscript/danted.log
 # Ubuntu's danted unit mounts /var read-only; the watcher needs its
 # connect log, so allow exactly that directory back.
@@ -4425,8 +4455,8 @@ IODINED_ARGS=-c -d dns0 -l $LISTEN_IP -n $PUBLIC_IP 10.10.0.1/24 $NS_DOMAIN
 IODINED_PASSWORD=$PASSWORD
 ENVEOF
 chmod 600 "$STATE_DIR/slowdns.env"
-ufw allow 53/udp >/dev/null
-# UFW has just been reloaded; make sure the NAT rules are still there.
+# All incoming TCP and UDP ports are open; still make sure the
+# NAT rules are there.
 if [ -x /usr/local/lib/vps-autoscript/nat.sh ]; then
     /usr/local/lib/vps-autoscript/nat.sh
 fi
@@ -5001,6 +5031,11 @@ check_cmd() {
         printf '  FAILED  %s\n' "$what"; FAILED=1
     fi
 }
+# The saved policy itself, judged by the backend that applied it:
+# UFW active, incoming per ports.json, outgoing allow, IPv6 on,
+# forwarding ACCEPT. A closed box verifying as open, or the other
+# way round, is a failed install, not a shrug.
+check_cmd "$(msg ufw_ports_setting)" "$LIB_DIR/manage.py" ports verify
 check_cmd "$(msg config_label haproxy)" haproxy -c -f /etc/haproxy/haproxy.cfg
 check_cmd "$(msg config_label nginx)" nginx -t
 check_cmd "$(msg config_label sshd)" sshd -t
@@ -5083,15 +5118,15 @@ else
     FAILED=1
 fi
 for port in 7100 7200 7300 10001 10002 10003 10004 10005 10006 10007 10008 \
-            10012 10014 10015 10016 10080 10085; do
+            10012 10014 10015 10016 10020 10021 10080 10085; do
     check_port tcp "$port" loopback
 done
 # 10014 above is Hysteria2's traffic-stats API: loopback only, and the
 # quota/device-limit enforcer is blind without it. The hopping range has
 # no socket, so the NAT table is the only honest place to look for it.
 check_cmd "$(msg hopping_redirect)" \
-    iptables -t nat -C PREROUTING -p udp --dport 20000:30000 \
-        -j REDIRECT --to-ports 443
+    iptables -t nat -C PREROUTING -p udp -m addrtype --dst-type LOCAL \
+        --dport 20000:30000 -j REDIRECT --to-ports 443
 if [[ -x "$LIB_DIR/hysteria" && "$(sha256_of "$LIB_DIR/hysteria")" == "$HYSTERIA_SHA256" ]]; then
     printf '  ok      %s\n' "$(msg hysteria_binary_ok "$HYSTERIA_VERSION")"
 else

@@ -696,7 +696,11 @@ class GroupedPanels(Base):
         self.assertLess(text.index("Needs attention"), text.index("Healthy"))
         self.assertIn("1 healthy · 2 need attention", text)
         self.assertIn("⚪ DNSTT", text)       # optional, not a failure
-        ports = self.panel.system_tool_screen("ports")[0]
+        # Option 3 is the Ports menu now; the styled table is its
+        # View current ports screen.
+        self.assertIn("All ports open",
+                      self.panel.system_tool_screen("ports")[0])
+        ports = self.panel.handle_callback("st|ports|view")[0][0]
         for word in ("Public ports", "UDP", "Loopback", "<code>tcp 22"):
             self.assertIn(word, ports)
         info = self.panel.system_tool_screen("system-information")[0]
@@ -872,7 +876,10 @@ class LanguageAlignment(Base):
         literals.update(row[2] for row in manage.PORT_TABLE)
         literals.update((manage.AUTOKILL_NOTE, manage.SLOWDNS_NOTE,
                          manage.QUIC_NOTE, "running", "done", "failed",
-                         "interrupted"))
+                         "interrupted", manage.PORTS_NOTE,
+                         manage.PORTS_CLOSE_ALL_WARNING,
+                         "Specific opened", "Specific closed"))
+        literals.update(label for _i, label in manage.PORTS_OPTIONS)
         self.assertEqual(literals - set(i18n.MESSAGES), set())
         self.assertEqual(len(i18n.LANGUAGE_CODES), 14)
         for code in i18n.LANGUAGE_CODES[1:]:

@@ -17,6 +17,15 @@ This page only covers languages.
 **Install only one edition per VPS** — they use the same ports and files on
 purpose. No script password, no licence check, all the code is in this repo.
 
+**All ports are open by default, TCP and UDP** — another app on a
+free port just works. System & Tools → **Ports** (terminal, Telegram
+and web, in every language) can close everything the script does not
+use, or open and close one specific port. Script ports always stay
+open, outgoing always stays open, and your choice survives updates.
+An app that listens publicly is on the internet while its port is
+open, so give it a strong password. Internal services stay on
+loopback.
+
 ## Languages
 
 The installer asks for the language **first**, as a numbered list. Type the

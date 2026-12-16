@@ -2429,7 +2429,7 @@ def _service_status_body(state):
     return body + "</div>"
 
 
-def _ports_body():
+def _ports_table_body():
     rows = manage.ports_status()
     up = [r for r in rows if r["level"] == "green"]
     attention = [r for r in rows if r["level"] in ("amber", "red")]
@@ -2453,6 +2453,47 @@ def _ports_body():
                         else " " + _badge(r["level"], r["mark"]))
                      + "</strong></div>")
     return body + "</div>"
+
+
+def _ports_body(session):
+    """Option 3: the saved policy, manage.PORTS_OPTIONS in terminal
+    order, and the port table itself as the View current ports
+    section the first option anchors to."""
+    labels = {option: t(label) for option, label in manage.PORTS_OPTIONS}
+    setting = manage.ports_setting_lines()
+    body = (f'<div class="card"><p><b>{e(setting[0])}</b></p>'
+            + "".join(f'<p>{e(line)}</p>' for line in setting[1:-1])
+            + f'<p class="muted">{e(setting[-1])}</p></div>'
+            + '<div class="card section">'
+            + f'<div class="actions"><a class="btn" '
+              f'href="#current-ports">1. {e(labels["view"])}</a></div>'
+            + _system_form(
+                session, "ports",
+                '<input type="hidden" name="action" value="open-all">'
+                '<div class="actions section">'
+                f'<button class="btn primary">2. {e(labels["open-all"])}'
+                '</button></div>')
+            + _system_form(
+                session, "ports",
+                '<input type="hidden" name="action" value="close-all">'
+                '<div class="actions section">'
+                f'<button class="btn danger">3. {e(labels["close-all"])}'
+                '</button></div>'
+                f'<p class="muted">{e(t(manage.PORTS_CLOSE_ALL_WARNING))}'
+                '</p>'))
+    for number, action in ((4, "open"), (5, "close")):
+        body += _system_form(
+            session, "ports",
+            f'<input type="hidden" name="action" value="{action}">'
+            + field(t('Port number (1-65535)'), "port", kind="number",
+                    required=True,
+                    attrs='min="1" max="65535" step="1"')
+            + f'<button class="btn primary">{number}. '
+              f'{e(labels[action])}</button>')
+    return (body + "</div>"
+            + f'<div id="current-ports" class="section">'
+              f'<h2>{e(labels["view"])}</h2>'
+            + _ports_table_body() + "</div>")
 
 
 def _system_info_body(state):
@@ -2640,7 +2681,7 @@ def system_tool_page(session, state, tool_id):
     if tool_id == "service-status":
         body = _service_status_body(state)
     elif tool_id == "ports":
-        body = _ports_body()
+        body = _ports_body(session)
     elif tool_id == "system-information":
         body = _system_info_body(state)
     elif tool_id == "bandwidth":
@@ -3799,6 +3840,32 @@ class PanelHandler(BaseHTTPRequestHandler):
                 lambda token=token: manage.cloudflare_dns(
                     manage.load_state(), token=token, quiet=True))
             return self.redirect(f"/system/secret/{record['id']}")
+        if tool_id == "ports" and action in ("open-all", "close-all",
+                                             "open", "close"):
+            if action == "close-all" and form.get("confirm") != "yes":
+                label = t(dict(manage.PORTS_OPTIONS)["close-all"])
+                return self.send_html(_system_card(
+                    session, state, tool_id,
+                    f'<div class="card"><p><b>{e(label)}</b></p>'
+                    f'<div class="flash warn">🟡 '
+                    f'{e(t(manage.PORTS_CLOSE_ALL_WARNING))}</div>'
+                    + _system_form(
+                        session, tool_id,
+                        '<input type="hidden" name="action" '
+                        'value="close-all">'
+                        '<input type="hidden" name="confirm" value="yes">'
+                        '<div class="actions">'
+                        f'<button class="btn danger">{e(t("Yes"))}</button>'
+                        f'<a class="btn" href="/system/tools/ports">'
+                        f'{e(t("Cancel"))}</a></div>')
+                    + "</div>"))
+            with manage.system_mutation_lock():
+                _r, text = capture(
+                    manage.change_ports, action,
+                    (form.get("port") or "").strip()
+                    if action in ("open", "close") else None)
+            self.flash(session, "ok", " ".join(text.split()))
+            return self.redirect("/system/tools/ports")
         if tool_id == "speed-limit" and action in ("set", "clear"):
             rate = None
             if action == "set":

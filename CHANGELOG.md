@@ -8,6 +8,24 @@ Every change in VPS-AUTOSCRIPT and UNIFIED VPS is included here. For
 the full list, see the
 [main changelog](https://github.com/techclin/vps-autoscript/blob/main/CHANGELOG.md).
 
+## 1.0.3
+
+*2026-12-16 — Ports menu, all open by default*
+
+- **All ports are open by default, TCP and UDP.** Another app on any
+  free TCP or UDP port is reachable from outside, with no firewall
+  change. Updating an older install opens it too.
+- **New Ports menu** (System & Tools option 3, terminal, Telegram
+  and web, in all 14 languages): view current ports, open or close
+  everything the script does not use, or open and close one specific
+  port. TCP and UDP change together, script ports always stay open,
+  outgoing always stays open, and your choice survives updates.
+- An app that listens on a public address is reachable from the
+  internet while its port is open, so give it a strong password.
+  fail2ban stays on, and internal services stay private on loopback.
+  Ports this script uses still conflict, and incoming UDP
+  20000–30000 still goes to Hysteria2.
+
 ## 1.0.2
 
 *2026-12-14 — faster connections*

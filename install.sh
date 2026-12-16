@@ -70,7 +70,7 @@ set -Eeuo pipefail
 # panels read it back from the marker written after verification and
 # from versions.json; they never carry a copy of their own.
 SCRIPT_EDITION="unified-vps-panel-multi-language"
-SCRIPT_VERSION="1.0.3"
+SCRIPT_VERSION="1.0.4"
 
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
@@ -223,6 +223,7 @@ MSG_en[dns_enter_choice]='Please enter r, d, s or q.'
 MSG_en[configuring_ufw]='Configuring UFW ports (TCP + UDP; all open by default)'
 MSG_en[component_empty]='%s downloaded empty'
 MSG_en[component_hash]='%s hash mismatch (got %s). If you edited the component, update its sha256 in install.sh in the same commit.'
+MSG_en[download_install_failed]='%s could not be installed, and nothing already installed was changed. The error is above; rerun the installer.'
 MSG_en[fetching_components]='Fetching and verifying components'
 MSG_en[download_token_unusable]='download token in %s/download-token is not usable'
 MSG_en[adding_swap]='Adding 1G swapfile'
@@ -393,6 +394,7 @@ Reintentar antes no ayudará.'
 MSG_es[certbot_rate_limit_retry]='Límite de tasa de Let'\''s Encrypt para %s; reintenta después de %s.'
 MSG_es[component_empty]='%s se descargó vacío'
 MSG_es[component_hash]='hash de %s no coincide (obtenido %s). Si editaste el componente, actualiza su sha256 en install.sh en el mismo commit.'
+MSG_es[download_install_failed]='No se pudo instalar %s, y no se cambió nada de lo ya instalado. El error está arriba; vuelve a ejecutar el instalador.'
 MSG_es[config_label]='configuración %s'
 MSG_es[configuring_dropbear]='Configurando Dropbear en 109/143'
 MSG_es[configuring_socks5]='Configurando SOCKS5 autenticado (Dante) en 1080'
@@ -586,6 +588,7 @@ MSG_id[dns_enter_choice]='Masukkan r, d, s, atau q.'
 MSG_id[configuring_ufw]='Mengonfigurasi port UFW (TCP + UDP; semua terbuka secara default)'
 MSG_id[component_empty]='%s terunduh kosong'
 MSG_id[component_hash]='hash %s tidak cocok (didapat %s). Jika Anda mengedit komponennya, perbarui sha256-nya di install.sh dalam commit yang sama.'
+MSG_id[download_install_failed]='%s tidak dapat diinstal, dan tidak ada yang sudah terinstal yang diubah. Kesalahannya ada di atas; jalankan ulang penginstal.'
 MSG_id[fetching_components]='Mengambil dan memverifikasi komponen'
 MSG_id[download_token_unusable]='token unduhan di %s/download-token tidak dapat dipakai'
 MSG_id[adding_swap]='Menambahkan swapfile 1G'
@@ -767,6 +770,7 @@ MSG_ms[dns_enter_choice]='Sila masukkan r, d, s atau q.'
 MSG_ms[configuring_ufw]='Mengkonfigurasi port UFW (TCP + UDP; semua terbuka secara lalai)'
 MSG_ms[component_empty]='%s dimuat turun kosong'
 MSG_ms[component_hash]='hash %s tidak sepadan (dapat %s). Jika anda mengedit komponen, kemas kini sha256-nya dalam install.sh dalam commit sama.'
+MSG_ms[download_install_failed]='%s tidak dapat dipasang, dan tiada apa-apa yang sudah dipasang diubah. Ralatnya di atas; jalankan semula pemasang.'
 MSG_ms[fetching_components]='Mengambil dan mengesahkan komponen'
 MSG_ms[download_token_unusable]='token muat turun dalam %s/download-token tidak boleh digunakan'
 MSG_ms[adding_swap]='Menambah fail swap 1G'
@@ -948,6 +952,7 @@ MSG_fr[dns_enter_choice]='Veuillez entrer r, d, s ou q.'
 MSG_fr[configuring_ufw]='Configuration des ports UFW (TCP + UDP ; tous ouverts par défaut)'
 MSG_fr[component_empty]='%s téléchargé vide'
 MSG_fr[component_hash]='hachage de %s non concordant (obtenu %s). Si vous avez modifié le composant, mettez à jour son sha256 dans install.sh dans le même commit.'
+MSG_fr[download_install_failed]='Impossible d'\''installer %s, et rien de ce qui était déjà installé n'\''a été modifié. L'\''erreur est ci-dessus ; relancez l'\''installateur.'
 MSG_fr[fetching_components]='Récupération et vérification des composants'
 MSG_fr[download_token_unusable]='le jeton de téléchargement dans %s/download-token n'\''est pas utilisable'
 MSG_fr[adding_swap]='Ajout d'\''un fichier swap de 1G'
@@ -1129,6 +1134,7 @@ MSG_pt_BR[dns_enter_choice]='Digite r, d, s ou q.'
 MSG_pt_BR[configuring_ufw]='Configurando as portas do UFW (TCP + UDP; todas abertas por padrão)'
 MSG_pt_BR[component_empty]='%s foi baixado vazio'
 MSG_pt_BR[component_hash]='hash de %s não corresponde (obtido %s). Se você editou o componente, atualize o sha256 em install.sh no mesmo commit.'
+MSG_pt_BR[download_install_failed]='Não foi possível instalar %s, e nada do que já estava instalado foi alterado. O erro está acima; execute o instalador novamente.'
 MSG_pt_BR[fetching_components]='Buscando e verificando componentes'
 MSG_pt_BR[download_token_unusable]='o token de download em %s/download-token não é utilizável'
 MSG_pt_BR[adding_swap]='Adicionando swapfile de 1G'
@@ -1310,6 +1316,7 @@ MSG_ru[dns_enter_choice]='Введите r, d, s или q.'
 MSG_ru[configuring_ufw]='Настройка портов UFW (TCP + UDP; по умолчанию все открыты)'
 MSG_ru[component_empty]='%s загрузился пустым'
 MSG_ru[component_hash]='хэш %s не совпадает (получен %s). Если вы редактировали компонент, обновите его sha256 в install.sh в том же коммите.'
+MSG_ru[download_install_failed]='Не удалось установить %s, и ничего из уже установленного не изменено. Ошибка выше; запустите установщик снова.'
 MSG_ru[fetching_components]='Получение и проверка компонентов'
 MSG_ru[download_token_unusable]='токен загрузки в %s/download-token непригоден'
 MSG_ru[adding_swap]='Добавление swapfile 1G'
@@ -1491,6 +1498,7 @@ MSG_ar[dns_enter_choice]='أدخل r أو d أو s أو q.'
 MSG_ar[configuring_ufw]='تهيئة منافذ UFW (TCP + UDP؛ جميعها مفتوحة افتراضيًا)'
 MSG_ar[component_empty]='نُزّل %s فارغًا'
 MSG_ar[component_hash]='عدم تطابق تجزئة %s (حصلنا على %s). إن حرّرت المكوّن، حدّث sha256 في install.sh في الالتزام نفسه.'
+MSG_ar[download_install_failed]='تعذّر تثبيت %s، ولم يتغيّر شيء مما هو مثبّت بالفعل. الخطأ أعلاه؛ أعد تشغيل المثبّت.'
 MSG_ar[fetching_components]='جلب المكوّنات والتحقق منها'
 MSG_ar[download_token_unusable]='رمز التنزيل في %s/download-token غير صالح'
 MSG_ar[adding_swap]='إضافة ملف swap بحجم 1G'
@@ -1672,6 +1680,7 @@ MSG_tr[dns_enter_choice]='Lütfen r, d, s veya q girin.'
 MSG_tr[configuring_ufw]='UFW portları yapılandırılıyor (TCP + UDP; varsayılan olarak tümü açık)'
 MSG_tr[component_empty]='%s boş indirildi'
 MSG_tr[component_hash]='%s özet uyuşmazlığı (alınan %s). Bileşeni düzenlediyseniz aynı commit'\''te install.sh içindeki sha256'\''sını güncelleyin.'
+MSG_tr[download_install_failed]='%s kurulamadı ve zaten kurulu olan hiçbir şey değiştirilmedi. Hata yukarıda; kurulumu yeniden çalıştırın.'
 MSG_tr[fetching_components]='Bileşenler alınıyor ve doğrulanıyor'
 MSG_tr[download_token_unusable]='%s/download-token içindeki indirme belirteci kullanılamıyor'
 MSG_tr[adding_swap]='1G takas dosyası ekleniyor'
@@ -1853,6 +1862,7 @@ MSG_ur[dns_enter_choice]='براہ کرم r، d، s یا q ڈالیں۔'
 MSG_ur[configuring_ufw]='UFW پورٹس ترتیب دیے جا رہے ہیں (TCP + UDP؛ بطور ڈیفالٹ سب کھلے)'
 MSG_ur[component_empty]='%s خالی ڈاؤن لوڈ ہوا'
 MSG_ur[component_hash]='%s hash نہیں ملتا (ملا %s)۔ اگر آپ نے جز میں ترمیم کی ہے تو اسی commit میں install.sh میں اس کا sha256 اپ ڈیٹ کریں۔'
+MSG_ur[download_install_failed]='%s انسٹال نہیں ہو سکا، اور پہلے سے انسٹال شدہ کسی چیز کو نہیں بدلا گیا۔ خرابی اوپر ہے؛ انسٹالر دوبارہ چلائیں۔'
 MSG_ur[fetching_components]='اجزا لائے اور تصدیق کیے جا رہے ہیں'
 MSG_ur[download_token_unusable]='%s/download-token میں ڈاؤن لوڈ ٹوکن قابل استعمال نہیں'
 MSG_ur[adding_swap]='1G swapfile شامل کی جا رہی ہے'
@@ -2034,6 +2044,7 @@ MSG_hi[dns_enter_choice]='कृपया r, d, s या q दर्ज कर�
 MSG_hi[configuring_ufw]='UFW पोर्ट कॉन्फ़िगर किए जा रहे हैं (TCP + UDP; डिफ़ॉल्ट रूप से सब खुले)'
 MSG_hi[component_empty]='%s खाली download हुआ'
 MSG_hi[component_hash]='%s hash मेल नहीं खाता (मिला %s)। यदि आपने component संपादित किया है, तो उसी commit में install.sh में इसका sha256 अपडेट करें।'
+MSG_hi[download_install_failed]='%s स्थापित नहीं हो सका, और पहले से स्थापित कुछ भी नहीं बदला गया। त्रुटि ऊपर है; इंस्टॉलर फिर चलाएँ।'
 MSG_hi[fetching_components]='Components लाए और सत्यापित किए जा रहे हैं'
 MSG_hi[download_token_unusable]='%s/download-token में download token उपयोगी नहीं है'
 MSG_hi[adding_swap]='1G swapfile जोड़ी जा रही है'
@@ -2215,6 +2226,7 @@ MSG_zh_CN[dns_enter_choice]='请输入 r、d、s 或 q。'
 MSG_zh_CN[configuring_ufw]='正在配置 UFW 端口（TCP + UDP；默认全部开放）'
 MSG_zh_CN[component_empty]='%s 下载为空'
 MSG_zh_CN[component_hash]='%s 哈希不匹配（得到 %s）。如果您编辑了组件，请在同一提交中更新 install.sh 中其 sha256。'
+MSG_zh_CN[download_install_failed]='无法安装 %s，已安装的内容没有任何改变。错误在上方；请重新运行安装程序。'
 MSG_zh_CN[fetching_components]='正在获取和验证组件'
 MSG_zh_CN[download_token_unusable]='%s/download-token 中的下载令牌不可用'
 MSG_zh_CN[adding_swap]='正在添加 1G swapfile'
@@ -2396,6 +2408,7 @@ MSG_ko[dns_enter_choice]='r, d, s 또는 q를 입력하세요.'
 MSG_ko[configuring_ufw]='UFW 포트 구성 중(TCP + UDP; 기본값 모두 열림)'
 MSG_ko[component_empty]='%s 다운로드 비어 있음'
 MSG_ko[component_hash]='%s 해시 불일치(받음 %s). 구성 요소를 편집했다면 같은 커밋에서 install.sh의 sha256을 업데이트하세요.'
+MSG_ko[download_install_failed]='%s을(를) 설치할 수 없었고, 이미 설치된 것은 아무것도 변경되지 않았습니다. 오류는 위에 있습니다. 설치 프로그램을 다시 실행하세요.'
 MSG_ko[fetching_components]='구성 요소 가져오기 및 검증 중'
 MSG_ko[download_token_unusable]='%s/download-token의 다운로드 토큰을 사용할 수 없습니다'
 MSG_ko[adding_swap]='1G 스왑 파일 추가 중'
@@ -2577,6 +2590,7 @@ MSG_ja[dns_enter_choice]='r、d、s、q のいずれかを入力してくださ�
 MSG_ja[configuring_ufw]='UFW のポートを設定中（TCP + UDP；デフォルトですべて開放）'
 MSG_ja[component_empty]='%s のダウンロードが空でした'
 MSG_ja[component_hash]='%s のハッシュが一致しません（取得: %s）。コンポーネントを編集した場合は、同じコミットで install.sh の sha256 を更新してください。'
+MSG_ja[download_install_failed]='%s をインストールできず、すでにインストールされているものは何も変更されていません。エラーは上にあります。インストーラーを再実行してください。'
 MSG_ja[fetching_components]='コンポーネントを取得して検証中'
 MSG_ja[download_token_unusable]='%s/download-token のダウンロードトークンは使えません'
 MSG_ja[adding_swap]='1G スワップファイルを追加中'
@@ -3047,22 +3061,51 @@ while [[ $SKIP_DNS_CHECK -eq 0 ]]; do
 done
 
 # --- Component files: local copies if present, else this repo, always
-# --- hash-verified (an empty or 404 download can never slip through) -----
+# --- hash-verified (an empty or 404 download can never slip through).
+# --- Each one lands in a temp file beside its destination and is only
+# --- moved over the live file once its pinned hash and Python syntax
+# --- have both checked out, so a download cut halfway, a wrong hash
+# --- or code this Python cannot run changes nothing already installed
+# --- (the old menu keeps working; rerunning is the whole fix). -------
 fetch_component() {
     local name="$1" expected="$2" dest="$3"
-    local script_dir
+    local script_dir tmp actual
     script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    # Same directory as the destination, so the final mv is a rename
+    # on one filesystem, never a copy that can stop halfway.
+    tmp="$(mktemp "$(dirname "$dest")/.$name.XXXXXX")"
     if [[ -s "$script_dir/$name" ]]; then
-        cp "$script_dir/$name" "$dest"
-    else
-        curl -fsSL "$REPO_RAW/$name" -o "$dest"
+        if ! cp "$script_dir/$name" "$tmp"; then
+            rm -f "$tmp"
+            die "$(msg download_install_failed "$name")"
+        fi
+    elif ! curl -fsSL "$REPO_RAW/$name" -o "$tmp"; then
+        rm -f "$tmp"
+        die "$(msg download_install_failed "$name")"
     fi
-    [[ -s "$dest" ]] || die "$(msg component_empty "$name")"
-    local actual
-    actual="$(sha256sum "$dest" | awk '{print $1}')"
-    [[ "$actual" == "$expected" ]] \
-        || die "$(msg component_hash "$name" "$actual")"
-    python3 -m py_compile "$dest"
+    if [[ ! -s "$tmp" ]]; then
+        rm -f "$tmp"
+        die "$(msg component_empty "$name")"
+    fi
+    if ! actual="$(sha256sum "$tmp" | awk '{print $1}')"; then
+        rm -f "$tmp"
+        die "$(msg download_install_failed "$name")"
+    fi
+    if [[ "$actual" != "$expected" ]]; then
+        rm -f "$tmp"
+        die "$(msg component_hash "$name" "$actual")"
+    fi
+    # python3 was installed with the distro packages above. compile()
+    # on the bytes, named as the destination so a syntax error names
+    # the real file, and no __pycache__ is left beside either file.
+    if ! python3 -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[2], "exec")' "$tmp" "$dest"; then
+        rm -f "$tmp"
+        die "$(msg download_install_failed "$name")"
+    fi
+    if ! chmod 755 "$tmp" || ! mv -f "$tmp" "$dest"; then
+        rm -f "$tmp"
+        die "$(msg download_install_failed "$name")"
+    fi
 }
 log "$(msg fetching_components)"
 fetch_component i18n.py "$I18N_SHA256" "$LIB_DIR/i18n.py"
@@ -3372,14 +3415,32 @@ done
 systemctl enable --now dropbear
 systemctl restart dropbear
 
-# --- Xray: official XTLS installer, verified download. Done before TLS
+# --- Xray: official XTLS installer, downloaded to a temp file and
+# --- syntax-checked before any of it runs. Done before TLS
 # --- so the state file (which names the domain) already exists when the
 # --- certbot deploy hook first runs; every Xray inbound is plain
 # --- loopback or Shadowsocks, so none of them needs a certificate. ------
 log "$(msg installing_xray)"
 XRAY_INSTALLER="$(mktemp)"
-curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh -o "$XRAY_INSTALLER"
-[[ -s "$XRAY_INSTALLER" ]] || die "$(msg xray_installer_empty)"
+if ! curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh -o "$XRAY_INSTALLER"; then
+    rm -f "$XRAY_INSTALLER"
+    die "$(msg download_install_failed "Xray")"
+fi
+if [[ ! -s "$XRAY_INSTALLER" ]]; then
+    rm -f "$XRAY_INSTALLER"
+    die "$(msg xray_installer_empty)"
+fi
+# This one has no pinned hash (it is the official installer's moving
+# main, and what it then installs is its own business), so the
+# checks here are the ones that exist without inventing a pin: curl
+# -f refuses an HTTP error, curl itself fails a transfer cut short
+# against its declared length, the file must be non-empty, and
+# bash -n refuses a script that does not parse
+# before any of it can run against the live Xray.
+if ! bash -n "$XRAY_INSTALLER"; then
+    rm -f "$XRAY_INSTALLER"
+    die "$(msg download_install_failed "Xray")"
+fi
 bash "$XRAY_INSTALLER" install
 rm -f "$XRAY_INSTALLER"
 [[ -x /usr/local/bin/xray ]] || die "$(msg xray_binary_missing)"

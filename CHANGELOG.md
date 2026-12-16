@@ -8,6 +8,17 @@ Every change in VPS-AUTOSCRIPT and UNIFIED VPS is included here. For
 the full list, see the
 [main changelog](https://github.com/techclin/vps-autoscript/blob/main/CHANGELOG.md).
 
+## 1.0.4
+
+*2026-12-16 — a bad download cannot break an installed server*
+
+- **Safer installs and updates.** Each script file is downloaded and
+  checked first, and only then put in place. If the network cuts a
+  download halfway, the server you already have keeps working —
+  just run the installer again.
+- Nothing else changed. All ports, paths, links and menus work as
+  before.
+
 ## 1.0.3
 
 *2026-12-16 — Ports menu, all open by default*

@@ -8,7 +8,7 @@ assignees: ''
 
 ⚠️ Before posting: hide passwords, UUIDs, DNSTT key, bot token and download links. Do not post your account card.
 
-**Ubuntu version:** 22.04 / 24.04 / 26.04
+**OS version:** Ubuntu 20.04 / 22.04 / 24.04 / 26.04, Debian 10 / 11 / 12 / 13
 **Script version:** (from `menu version`, or System & Tools option 18)
 **Fresh VPS or rerun?**
 **Install finished in one run?** If not, where did it stop? (screenshot of the error, no secrets)

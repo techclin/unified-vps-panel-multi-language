@@ -424,7 +424,7 @@ class DownloadAndRun(Base):
         warning = manage.rollback_warning()
         for words in ("not a snapshot", "packages are not downgraded",
                       "newer files or units may remain",
-                      "refuse a newer Ubuntu", "certificates"):
+                      "refuse a newer OS", "certificates"):
             self.assertIn(words, warning)
 
 
@@ -437,11 +437,11 @@ class InstallerMarker(Base):
 
     def test_version_only_in_installer_and_after_verification(self):
         text, _block = self.snippet()
-        self.assertIn('\nSCRIPT_VERSION="1.0.4"\n', text)
+        self.assertIn('\nSCRIPT_VERSION="1.0.5"\n', text)
         self.assertIn(f'\nSCRIPT_EDITION="{manage.EDITION}"\n', text)
         for name in ("manage.py", "web_panel.py", "telegram_bot.py",
                      "i18n.py"):
-            self.assertNotIn('SCRIPT_VERSION="1.0.4"',
+            self.assertNotIn('SCRIPT_VERSION="1.0.5"',
                              (ROOT / name).read_text(encoding="utf-8"), name)
         failed = text.index('[[ $FAILED -eq 0 ]] || die')
         self.assertLess(failed, text.index("\nwrite_version_marker\n",
@@ -708,6 +708,7 @@ class Pins(Base):
         files = {"MANAGE": "manage.py", "I18N": "i18n.py",
                  "WS": "ssh_ws_proxy.py", "TELEGRAM": "telegram_bot.py",
                  "UDP53": "udp53_mux.py", "PAYLOAD": "ssh_payload_proxy.py",
+                 "SOCKS": "socks5_proxy.py",
                  "PANEL": "web_panel.py"}
         for name, filename in files.items():
             pin = re.search(rf'^{name}_SHA256="([0-9a-f]{{64}})"', text,

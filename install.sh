@@ -36,7 +36,7 @@
 # 80/8080/8880; the reserved paths are recognised from the first
 # request line and routed with PROXY protocol v2, and every other
 # HTTP-style payload, however malformed or pipelined, goes to an
-# original payload proxy that answers one 101 and bridges SSH), nginx
+# original payload proxy that answers 101 to waiting apps, stays silent for apps that start SSH at once, and bridges SSH), nginx
 # behind it (ACME webroot,
 # tokenised client downloads, gRPC on 443/80 behind HAProxy
 # and over TLS on 2053), Xray (VMess,
@@ -53,7 +53,8 @@
 # enforcement, expiry pruning, autobackup, and optional auto
 # reboot (6h/12h/24h/30d, off by default, owned by manage.py).
 #
-# Supported: Ubuntu 22.04, 24.04 and 26.04, x86_64 (fresh VPS recommended; other
+# Supported: Ubuntu 20.04, 22.04, 24.04 and 26.04 and
+# Debian 10, 11, 12 and 13, x86_64 (fresh VPS recommended; other
 # architectures are refused before anything is changed, because the
 # Hysteria2 binary is pinned for amd64 only). Run as root:
 #   ./install.sh
@@ -70,37 +71,45 @@ set -Eeuo pipefail
 # panels read it back from the marker written after verification and
 # from versions.json; they never carry a copy of their own.
 SCRIPT_EDITION="unified-vps-panel-multi-language"
-SCRIPT_VERSION="1.0.4"
+SCRIPT_VERSION="1.0.5"
 
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
-# ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py or web_panel.py
-# changes.
-MANAGE_SHA256="3360317e1046430a27503ccf1a4601033605a95578d82ad046e2b023992ddc36"
-I18N_SHA256="53ae8f4ede706fef95c58bcec46e3f02852b1664ba6859931cfb86cb98496cac"
+# ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py,
+# web_panel.py, socks5_proxy.py or openvpn_dns.py changes.
+MANAGE_SHA256="4fc498d8ed7771931d967bc5c7dfde281fc2b1c4bf1429126a8e2b6c502cc158"
+I18N_SHA256="18f49ffd507f461b325ee31be102d3edac9e10995d3e05cfc31bb5b311e1e502"
 WS_SHA256="6cc655106eb292e8b0da00cbe2f38b770f16bd80c10bc675a6562db5a3d0714a"
-TELEGRAM_SHA256="f605042ccb44ae4407dac81d7e464af7e3aa398a035c211b7deadea219297284"
+TELEGRAM_SHA256="009d2c007a7bb51173d8259a8a4e5423ea00e1ed456dc46692aef62bf5226b1c"
 UDP53_SHA256="978c4dcd8d35fd330e22f2773d924d8dc250123b014fd6ba1c56492ac32547b7"
-PAYLOAD_SHA256="4045138956e092ea84777af876c61c963b168ada0b96e9fe1c2440dfe7862830"
+PAYLOAD_SHA256="2bf0b559a8ebc35d5d7ba555f9d537b47302e68a2d2f87ed789c06a2227b8108"
+SOCKS_SHA256="ec1dd040780f4233b72470b4fe2569570ff4feb84ad6a05cc7dd110ae5b36d9b"
+OPENVPN_DNS_SHA256="4e8d334a61b06e790dcc56b52dbf07e97949788ada63dd53a711526571a62338"
 # fetch_component requires an exact pin for every component, so a stale
 # or all-zeros hash refuses the install instead of running unverified
 # code. Update each pin in the same commit as its component.
-PANEL_SHA256="135abb1a669128436fc359fa4013c047ace85856ed99ad3af215db391204c0de"
+PANEL_SHA256="5c1da07c9442b029a896bc769b3c2802e6031d6ee401b4a0dda10c4a22350bf8"
 
-# Upstream tunnel daemons, pinned exactly. Hysteria2 v2.14.0 (MIT), the
+# Upstream tunnel daemons, pinned exactly. Hysteria2 v2.14.1 (MIT), the
 # plain linux-amd64 asset (not the AVX build, which older VPS CPUs cannot
 # run); the hash is checked before the binary is moved into place, and a
 # rerun whose installed binary already matches downloads nothing.
-HYSTERIA_VERSION="v2.14.0"
-HYSTERIA_URL="https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.0/hysteria-linux-amd64"
-HYSTERIA_SHA256="fc25edff9948708cb00a4ff01f3bccde677660aca050133bb1ad46c6860362d2"
+HYSTERIA_VERSION="v2.14.1"
+HYSTERIA_URL="https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.1/hysteria-linux-amd64"
+HYSTERIA_SHA256="365d2ad2c8c3c5318930ed85f9ed2c204154af4159da327d44253f66fc200115"
 # DNSTT by David Fifield (CC0 / public domain), built from source here:
 # the tag is what is cloned and the commit is what is verified, so a
 # moved tag cannot slip different code in.
 DNSTT_REPO="https://www.bamsoftware.com/git/dnstt.git"
 DNSTT_TAG="v1.20260501.0"
 DNSTT_COMMIT="0c5c52a57d899c05428c116898941761a2ed83c2"
+# Official Go toolchain, only for distros that package no Go new
+# enough for DNSTT (Debian 10/11/12): downloaded into a temp
+# directory for that one build, hash-checked, then removed.
+GO_VERSION="1.23.12"
+GO_TARBALL_URL="https://go.dev/dl/go1.23.12.linux-amd64.tar.gz"
+GO_TARBALL_SHA256="d3847fef834e9db11bf64e3fb34db9c04db14e068eeb064f49af747010454f90"
 # Official Ookla Speedtest CLI 1.2.0 (x86_64 static), for the speed test
 # in the menu, Telegram and, where it exists, the web panel. Proprietary
 # software under Ookla's own terms -- not GPL, and never bundled in this
@@ -193,11 +202,19 @@ MSG_en[warning_prefix]=warning
 MSG_en[error_prefix]=error
 MSG_en[install_failed]='INSTALL FAILED at line %s: %s'
 MSG_en[install_failed_log]='Nothing after this point ran. Full log: %s'
+MSG_en[step_of]='Step %s of %s — %s'
+MSG_en[checking_server]='Checking server and domain'
+MSG_en[dropbear_reapply_failed]='Dropbear version choice could not be reapplied; the previous Dropbear was kept'
 MSG_en[unknown_argument]='unknown argument: %s'
 MSG_en[run_as_root]='run as root'
 MSG_en[language_label]='Language: %s'
-MSG_en[unsupported_os]='unsupported OS: %s. This supports Ubuntu 22.04, 24.04 and 26.04 only; refusing cleanly instead of half-installing.'
-MSG_en[ubuntu_confirmed]='Ubuntu %s confirmed (%s)'
+MSG_en[unsupported_os]='unsupported OS: %s. This supports Ubuntu 20.04, 22.04, 24.04 and 26.04 and Debian 10, 11, 12 and 13 only; refusing cleanly instead of half-installing.'
+MSG_en[eol_os]='%s is end-of-life or near it: it no longer gets regular security updates. The install works, but a newer OS is the safer home for a tunnel server.'
+MSG_en[archived_sources]='%s is archived: %s now points at archive.debian.org (original kept as %s)'
+MSG_en[dropbear_no_ed25519]='this Dropbear is too old for ed25519 host keys; rsa/ecdsa only'
+MSG_en[dropbear_key_failed]='could not generate the Dropbear %s host key'
+MSG_en[certbot_rsa]='this certbot is too old for ECDSA certificates; issuing RSA instead (same TLS, a slightly bigger handshake)'
+MSG_en[ubuntu_confirmed]='%s confirmed (version %s)'
 MSG_en[unsupported_arch]='unsupported architecture: %s. This supports x86_64 only (the pinned Hysteria2 binary is amd64); nothing has been changed.'
 MSG_en[domain_prompt]='Domain pointed at this server (its A record must be this VPS):'
 MSG_en[no_domain_entered]='no domain entered'
@@ -267,14 +284,14 @@ MSG_en[setting_openvpn]='Setting up OpenVPN TCP/UDP 1194 with a local PKI'
 MSG_en[openvpn_file_missing]='OpenVPN file %s missing/empty'
 MSG_en[openvpn_pam_missing]='OpenVPN PAM plugin not found in the distro package'
 MSG_en[openvpn_download_missing]='OpenVPN download %s missing/empty'
-MSG_en[configuring_socks5]='Configuring authenticated SOCKS5 (Dante) on 1080'
+MSG_en[configuring_socks5]='Configuring authenticated SOCKS5 on 1080'
 MSG_en[installing_hysteria]='Installing Hysteria2 %s, the UDP 53 multiplexer and DNSTT'
 MSG_en[hysteria_present]='Hysteria2 %s already present and hash-verified; not downloading it again'
 MSG_en[hysteria_download_failed]='Hysteria2 download failed: %s'
 MSG_en[hysteria_hash]='Hysteria2 %s hash mismatch against the pinned sha256; refusing the binary'
 MSG_en[dnstt_built]='DNSTT %s already built; not rebuilding it'
 MSG_en[dnstt_building]='Building DNSTT %s from its pinned commit (needs network for Go modules)'
-MSG_en[go_missing]='golang-1.23 installed but %s is missing'
+MSG_en[go_missing]='Go toolchain installed but %s is missing'
 MSG_en[dnstt_commit_mismatch]='DNSTT tag %s is commit %s, not the pinned %s; refusing to build it'
 MSG_en[dnstt_no_dir]='DNSTT source has no %s directory; the upstream layout has changed'
 MSG_en[dnstt_build_no_binary]='DNSTT build produced no %s'
@@ -397,7 +414,7 @@ MSG_es[component_hash]='hash de %s no coincide (obtenido %s). Si editaste el com
 MSG_es[download_install_failed]='No se pudo instalar %s, y no se cambió nada de lo ya instalado. El error está arriba; vuelve a ejecutar el instalador.'
 MSG_es[config_label]='configuración %s'
 MSG_es[configuring_dropbear]='Configurando Dropbear en 109/143'
-MSG_es[configuring_socks5]='Configurando SOCKS5 autenticado (Dante) en 1080'
+MSG_es[configuring_socks5]='Configurando SOCKS5 autenticado en 1080'
 MSG_es[configuring_stunnel]='Configurando stunnel SSH-SSL en 445/777'
 MSG_es[configuring_ufw]='Configurando los puertos de UFW (TCP + UDP; todos abiertos por defecto)'
 MSG_es[dns_cancelled]='instalación cancelada; corrige el DNS y vuelve a ejecutar ./install.sh'
@@ -428,7 +445,7 @@ MSG_es[download_token_unusable]='el token de descarga en %s/download-token no es
 MSG_es[error_prefix]='error'
 MSG_es[existing_state]='Estado existente encontrado; se conservan las cuentas, se actualiza el dominio'
 MSG_es[fetching_components]='Obteniendo y verificando componentes'
-MSG_es[go_missing]='golang-1.23 instalado pero falta %s'
+MSG_es[go_missing]='cadena de herramientas Go instalada pero falta %s'
 MSG_es[hopping_redirect]='Redirección de salto Hysteria2 20000-30000 -> 443'
 MSG_es[ufw_ports_setting]='Ajuste de puertos de UFW aplicado (TCP + UDP)'
 MSG_es[hysteria_binary_missing]='Falta el binario Hysteria2 o no es el fijado %s'
@@ -441,6 +458,9 @@ MSG_es[install_cancelled]='instalación cancelada'
 MSG_es[install_complete]='Instalación completa y verificada'
 MSG_es[install_failed]='INSTALACIÓN FALLIDA en la línea %s: %s'
 MSG_es[install_failed_log]='Nada después de este punto se ejecutó. Registro completo: %s'
+MSG_es[step_of]='Paso %s de %s — %s'
+MSG_es[checking_server]='Comprobando servidor y dominio'
+MSG_es[dropbear_reapply_failed]='No se pudo reaplicar la versión de Dropbear elegida; se mantuvo el Dropbear anterior'
 MSG_es[installing_hysteria]='Instalando Hysteria2 %s, el multiplexor UDP 53 y DNSTT'
 MSG_es[installing_packages]='Instalando paquetes de la distro'
 MSG_es[installing_speedtest]='Instalando la CLI oficial Ookla Speedtest %s'
@@ -536,14 +556,19 @@ MSG_es[systemd_jobs_queued]='trabajos systemd aún en cola tras 30s; se continú
 MSG_es[tls_file_missing]='%s ausente/vacío tras tls-refresh'
 MSG_es[tls_label]='TLS %s'
 MSG_es[tls_missing_label]='TLS %s ausente/vacío'
-MSG_es[ubuntu_confirmed]='Ubuntu %s confirmado (%s)'
+MSG_es[ubuntu_confirmed]='%s confirmado (versión %s)'
 MSG_es[udp53_config_unreadable]='%s no puede leerse (%s); se rechaza sobrescribirlo y perder la zona DNSTT que pueda contener'
 MSG_es[udp53_mux_status]='Multiplexor UDP 53 en %s:53, zona DNSTT %s'
 MSG_es[udp53_zone_none]='(ninguna aún)'
 MSG_es[udp53_zone_not_text]='%s tiene una zona que no es texto; se rechaza'
 MSG_es[unknown_argument]='argumento desconocido: %s'
 MSG_es[unsupported_arch]='arquitectura no compatible: %s. Esto solo es compatible con x86_64 (el binario Hysteria2 fijado es amd64); no se cambió nada.'
-MSG_es[unsupported_os]='SO no compatible: %s. Esto solo es compatible con Ubuntu 22.04, 24.04 y 26.04; se rechaza limpiamente en lugar de instalar a medias.'
+MSG_es[unsupported_os]='SO no compatible: %s. Esto solo es compatible con Ubuntu 20.04, 22.04, 24.04 y 26.04 y Debian 10, 11, 12 y 13; se rechaza limpiamente en lugar de instalar a medias.'
+MSG_es[eol_os]='%s está al final de su vida útil o cerca: ya no recibe actualizaciones de seguridad regulares. La instalación funciona, pero un SO más nuevo es más seguro para un servidor túnel.'
+MSG_es[archived_sources]='%s está archivado: %s ahora apunta a archive.debian.org (original guardado como %s)'
+MSG_es[dropbear_no_ed25519]='este Dropbear es demasiado antiguo para claves de host ed25519; solo rsa/ecdsa'
+MSG_es[dropbear_key_failed]='no se pudo generar la clave de host Dropbear %s'
+MSG_es[certbot_rsa]='este certbot es demasiado antiguo para certificados ECDSA; se emite RSA en su lugar (el mismo TLS, un handshake un poco mayor)'
 MSG_es[verification_failed]='la verificación falló arriba; la instalación NO está completa. Consulta: systemctl --failed, y %s'
 MSG_es[verifying]='Verificando configuraciones, servicios y puertos'
 MSG_es[warning_prefix]='advertencia'
@@ -558,11 +583,19 @@ MSG_id[warning_prefix]='peringatan'
 MSG_id[error_prefix]='kesalahan'
 MSG_id[install_failed]='INSTALASI GAGAL di baris %s: %s'
 MSG_id[install_failed_log]='Tidak ada setelah titik ini yang berjalan. Log lengkap: %s'
+MSG_id[step_of]='Langkah %s dari %s — %s'
+MSG_id[checking_server]='Memeriksa server dan domain'
+MSG_id[dropbear_reapply_failed]='Pilihan versi Dropbear tidak dapat diterapkan lagi; Dropbear sebelumnya dipertahankan'
 MSG_id[unknown_argument]='argumen tidak dikenal: %s'
 MSG_id[run_as_root]='jalankan sebagai root'
 MSG_id[language_label]='Bahasa: %s'
-MSG_id[unsupported_os]='OS tidak didukung: %s. Ini hanya mendukung Ubuntu 22.04, 24.04, dan 26.04; menolak dengan bersih daripada menginstal separuh.'
-MSG_id[ubuntu_confirmed]='Ubuntu %s terkonfirmasi (%s)'
+MSG_id[unsupported_os]='OS tidak didukung: %s. Ini hanya mendukung Ubuntu 20.04, 22.04, 24.04, dan 26.04 dan Debian 10, 11, 12, dan 13; menolak dengan bersih daripada menginstal separuh.'
+MSG_id[eol_os]='%s sudah atau hampir akhir masa pakainya: tidak lagi menerima pembaruan keamanan reguler. Instalasi tetap berjalan, tetapi OS yang lebih baru lebih aman untuk server tunnel.'
+MSG_id[archived_sources]='%s telah diarsipkan: %s sekarang menunjuk ke archive.debian.org (asli disimpan sebagai %s)'
+MSG_id[dropbear_no_ed25519]='Dropbear ini terlalu lama untuk kunci host ed25519; hanya rsa/ecdsa'
+MSG_id[dropbear_key_failed]='tidak dapat membuat kunci host Dropbear %s'
+MSG_id[certbot_rsa]='certbot ini terlalu lama untuk sertifikat ECDSA; menerbitkan RSA sebagai gantinya (TLS yang sama, handshake sedikit lebih besar)'
+MSG_id[ubuntu_confirmed]='%s terkonfirmasi (versi %s)'
 MSG_id[unsupported_arch]='arsitektur tidak didukung: %s. Ini hanya mendukung x86_64 (biner Hysteria2 yang ditetapkan adalah amd64); tidak ada yang diubah.'
 MSG_id[domain_prompt]='Domain yang mengarah ke server ini (record A-nya harus VPS ini):'
 MSG_id[no_domain_entered]='tidak ada domain dimasukkan'
@@ -632,14 +665,14 @@ MSG_id[setting_openvpn]='Menyiapkan OpenVPN TCP/UDP 1194 dengan PKI lokal'
 MSG_id[openvpn_file_missing]='File OpenVPN %s tidak ada/kosong'
 MSG_id[openvpn_pam_missing]='Plugin PAM OpenVPN tidak ditemukan di paket distro'
 MSG_id[openvpn_download_missing]='Unduhan OpenVPN %s tidak ada/kosong'
-MSG_id[configuring_socks5]='Mengonfigurasi SOCKS5 terautentikasi (Dante) di 1080'
+MSG_id[configuring_socks5]='Mengonfigurasi SOCKS5 terautentikasi di 1080'
 MSG_id[installing_hysteria]='Menginstal Hysteria2 %s, multiplexer UDP 53, dan DNSTT'
 MSG_id[hysteria_present]='Hysteria2 %s sudah ada dan hash-nya terverifikasi; tidak mengunduhnya lagi'
 MSG_id[hysteria_download_failed]='Unduhan Hysteria2 gagal: %s'
 MSG_id[hysteria_hash]='Hash Hysteria2 %s tidak cocok dengan sha256 yang ditetapkan; menolak binernya'
 MSG_id[dnstt_built]='DNSTT %s sudah dibangun; tidak membangunnya ulang'
 MSG_id[dnstt_building]='Membangun DNSTT %s dari commit yang ditetapkan (butuh jaringan untuk modul Go)'
-MSG_id[go_missing]='golang-1.23 terinstal tetapi %s tidak ada'
+MSG_id[go_missing]='toolchain Go terinstal tetapi %s tidak ada'
 MSG_id[dnstt_commit_mismatch]='Tag DNSTT %s adalah commit %s, bukan %s yang ditetapkan; menolak membangunnya'
 MSG_id[dnstt_no_dir]='Sumber DNSTT tidak memiliki direktori %s; tata letak upstream telah berubah'
 MSG_id[dnstt_build_no_binary]='Build DNSTT tidak menghasilkan %s'
@@ -740,11 +773,19 @@ MSG_ms[warning_prefix]='amaran'
 MSG_ms[error_prefix]='ralat'
 MSG_ms[install_failed]='PEMASANGAN GAGAL pada baris %s: %s'
 MSG_ms[install_failed_log]='Tiada selepas titik ini dijalankan. Log penuh: %s'
+MSG_ms[step_of]='Langkah %s daripada %s — %s'
+MSG_ms[checking_server]='Menyemak pelayan dan domain'
+MSG_ms[dropbear_reapply_failed]='Pilihan versi Dropbear tidak dapat digunakan semula; Dropbear sebelumnya dikekalkan'
 MSG_ms[unknown_argument]='argumen tidak diketahui: %s'
 MSG_ms[run_as_root]='jalankan sebagai root'
 MSG_ms[language_label]='Bahasa: %s'
-MSG_ms[unsupported_os]='OS tidak disokong: %s. Ini menyokong Ubuntu 22.04, 24.04 dan 26.04 sahaja; enggan dengan bersih daripada memasang separuh.'
-MSG_ms[ubuntu_confirmed]='Ubuntu %s disahkan (%s)'
+MSG_ms[unsupported_os]='OS tidak disokong: %s. Ini menyokong Ubuntu 20.04, 22.04, 24.04 dan 26.04 dan Debian 10, 11, 12 dan 13 sahaja; enggan dengan bersih daripada memasang separuh.'
+MSG_ms[eol_os]='%s telah atau hampir tamat hayatnya: ia tidak lagi menerima kemas kini keselamatan berkala. Pemasangan tetap berfungsi, tetapi OS yang lebih baharu lebih selamat untuk pelayan terowong.'
+MSG_ms[archived_sources]='%s telah diarkibkan: %s kini menunjuk ke archive.debian.org (asal disimpan sebagai %s)'
+MSG_ms[dropbear_no_ed25519]='Dropbear ini terlalu lama untuk kunci hos ed25519; rsa/ecdsa sahaja'
+MSG_ms[dropbear_key_failed]='tidak dapat menjana kunci hos Dropbear %s'
+MSG_ms[certbot_rsa]='certbot ini terlalu lama untuk sijil ECDSA; mengeluarkan RSA sebaliknya (TLS yang sama, jabat tangan sedikit lebih besar)'
+MSG_ms[ubuntu_confirmed]='%s disahkan (versi %s)'
 MSG_ms[unsupported_arch]='seni bina tidak disokong: %s. Ini menyokong x86_64 sahaja (binari Hysteria2 yang dipin ialah amd64); tiada yang diubah.'
 MSG_ms[domain_prompt]='Domain yang ditunjuk ke pelayan ini (rekod A-nya mestilah VPS ini):'
 MSG_ms[no_domain_entered]='tiada domain dimasukkan'
@@ -814,14 +855,14 @@ MSG_ms[setting_openvpn]='Menyediakan OpenVPN TCP/UDP 1194 dengan PKI setempat'
 MSG_ms[openvpn_file_missing]='Fail OpenVPN %s tiada/kosong'
 MSG_ms[openvpn_pam_missing]='Pemalam PAM OpenVPN tidak dijumpai dalam pakej distro'
 MSG_ms[openvpn_download_missing]='Muat turun OpenVPN %s tiada/kosong'
-MSG_ms[configuring_socks5]='Mengkonfigurasi SOCKS5 disahkan (Dante) pada 1080'
+MSG_ms[configuring_socks5]='Mengkonfigurasi SOCKS5 disahkan pada 1080'
 MSG_ms[installing_hysteria]='Memasang Hysteria2 %s, multiplexer UDP 53 dan DNSTT'
 MSG_ms[hysteria_present]='Hysteria2 %s sudah ada dan hash disahkan; tidak memuat turunnya semula'
 MSG_ms[hysteria_download_failed]='Muat turun Hysteria2 gagal: %s'
 MSG_ms[hysteria_hash]='hash Hysteria2 %s tidak sepadan dengan sha256 yang dipin; menolak binari'
 MSG_ms[dnstt_built]='DNSTT %s sudah dibina; tidak membinanya semula'
 MSG_ms[dnstt_building]='Membina DNSTT %s dari commit yang dipin (memerlukan rangkaian untuk modul Go)'
-MSG_ms[go_missing]='golang-1.23 dipasang tetapi %s tiada'
+MSG_ms[go_missing]='rantai alat Go dipasang tetapi %s tiada'
 MSG_ms[dnstt_commit_mismatch]='Tag DNSTT %s ialah commit %s, bukan yang dipin %s; enggan membinanya'
 MSG_ms[dnstt_no_dir]='Sumber DNSTT tiada direktori %s; susun atur upstream telah berubah'
 MSG_ms[dnstt_build_no_binary]='Binaan DNSTT tidak menghasilkan %s'
@@ -922,11 +963,19 @@ MSG_fr[warning_prefix]='avertissement'
 MSG_fr[error_prefix]='erreur'
 MSG_fr[install_failed]='INSTALLATION ÉCHOUÉE à la ligne %s : %s'
 MSG_fr[install_failed_log]='Rien après ce point n'\''a tourné. Journal complet : %s'
+MSG_fr[step_of]='Étape %s sur %s — %s'
+MSG_fr[checking_server]='Vérification du serveur et du domaine'
+MSG_fr[dropbear_reapply_failed]='Le choix de version Dropbear n’a pas pu être réappliqué ; l’ancien Dropbear a été conservé'
 MSG_fr[unknown_argument]='argument inconnu : %s'
 MSG_fr[run_as_root]='lancer en root'
 MSG_fr[language_label]='Langue : %s'
-MSG_fr[unsupported_os]='OS non pris en charge : %s. Ceci prend en charge Ubuntu 22.04, 24.04 et 26.04 uniquement ; refus propre plutôt qu'\''une demi-installation.'
-MSG_fr[ubuntu_confirmed]='Ubuntu %s confirmé (%s)'
+MSG_fr[unsupported_os]='OS non pris en charge : %s. Ceci prend en charge Ubuntu 20.04, 22.04, 24.04 et 26.04 et Debian 10, 11, 12 et 13 uniquement ; refus propre plutôt qu'\''une demi-installation.'
+MSG_fr[eol_os]='%s est en fin de vie ou presque : il ne reçoit plus de mises à jour de sécurité régulières. L'\''installation fonctionne, mais un OS plus récent est plus sûr pour un serveur tunnel.'
+MSG_fr[archived_sources]='%s est archivé : %s pointe maintenant vers archive.debian.org (original conservé sous %s)'
+MSG_fr[dropbear_no_ed25519]='ce Dropbear est trop ancien pour les clés d'\''hôte ed25519 ; rsa/ecdsa seulement'
+MSG_fr[dropbear_key_failed]='impossible de générer la clé d'\''hôte Dropbear %s'
+MSG_fr[certbot_rsa]='ce certbot est trop ancien pour les certificats ECDSA ; émission RSA à la place (même TLS, handshake un peu plus gros)'
+MSG_fr[ubuntu_confirmed]='%s confirmé (version %s)'
 MSG_fr[unsupported_arch]='architecture non prise en charge : %s. Ceci prend en charge x86_64 uniquement (le binaire Hysteria2 épinglé est amd64) ; rien n'\''a été changé.'
 MSG_fr[domain_prompt]='Domaine pointant vers ce serveur (son enregistrement A doit être ce VPS) :'
 MSG_fr[no_domain_entered]='aucun domaine entré'
@@ -996,14 +1045,14 @@ MSG_fr[setting_openvpn]='Configuration d'\''OpenVPN TCP/UDP 1194 avec une PKI lo
 MSG_fr[openvpn_file_missing]='fichier OpenVPN %s absent/vide'
 MSG_fr[openvpn_pam_missing]='plugin PAM OpenVPN introuvable dans le paquet de la distro'
 MSG_fr[openvpn_download_missing]='téléchargement OpenVPN %s absent/vide'
-MSG_fr[configuring_socks5]='Configuration de SOCKS5 authentifié (Dante) sur 1080'
+MSG_fr[configuring_socks5]='Configuration de SOCKS5 authentifié sur 1080'
 MSG_fr[installing_hysteria]='Installation d'\''Hysteria2 %s, du multiplexeur UDP 53 et de DNSTT'
 MSG_fr[hysteria_present]='Hysteria2 %s déjà présent et hachage vérifié ; pas de nouveau téléchargement'
 MSG_fr[hysteria_download_failed]='téléchargement d'\''Hysteria2 échoué : %s'
 MSG_fr[hysteria_hash]='hachage d'\''Hysteria2 %s non concordant avec le sha256 épinglé ; refus du binaire'
 MSG_fr[dnstt_built]='DNSTT %s déjà compilé ; pas de recompilation'
 MSG_fr[dnstt_building]='Compilation de DNSTT %s depuis son commit épinglé (exige le réseau pour les modules Go)'
-MSG_fr[go_missing]='golang-1.23 installé mais %s est absent'
+MSG_fr[go_missing]='chaîne d'\''outils Go installée mais %s est absent'
 MSG_fr[dnstt_commit_mismatch]='le tag DNSTT %s est le commit %s, pas l'\''épinglé %s ; refus de le compiler'
 MSG_fr[dnstt_no_dir]='la source DNSTT n'\''a pas de dossier %s ; la disposition amont a changé'
 MSG_fr[dnstt_build_no_binary]='la compilation DNSTT n'\''a produit aucun %s'
@@ -1104,11 +1153,19 @@ MSG_pt_BR[warning_prefix]='aviso'
 MSG_pt_BR[error_prefix]='erro'
 MSG_pt_BR[install_failed]='INSTALAÇÃO FALHOU na linha %s: %s'
 MSG_pt_BR[install_failed_log]='Nada depois deste ponto foi executado. Log completo: %s'
+MSG_pt_BR[step_of]='Etapa %s de %s — %s'
+MSG_pt_BR[checking_server]='Verificando servidor e domínio'
+MSG_pt_BR[dropbear_reapply_failed]='A versão do Dropbear escolhida não pôde ser reaplicada; o Dropbear anterior foi mantido'
 MSG_pt_BR[unknown_argument]='argumento desconhecido: %s'
 MSG_pt_BR[run_as_root]='execute como root'
 MSG_pt_BR[language_label]='Idioma: %s'
-MSG_pt_BR[unsupported_os]='SO não suportado: %s. Isto suporta apenas Ubuntu 22.04, 24.04 e 26.04; recusando de forma limpa em vez de instalar pela metade.'
-MSG_pt_BR[ubuntu_confirmed]='Ubuntu %s confirmado (%s)'
+MSG_pt_BR[unsupported_os]='SO não suportado: %s. Isto suporta apenas Ubuntu 20.04, 22.04, 24.04 e 26.04 e Debian 10, 11, 12 e 13; recusando de forma limpa em vez de instalar pela metade.'
+MSG_pt_BR[eol_os]='%s está no fim da vida útil ou perto disso: não recebe mais atualizações regulares de segurança. A instalação funciona, mas um SO mais novo é mais seguro para um servidor de túnel.'
+MSG_pt_BR[archived_sources]='%s está arquivado: %s agora aponta para archive.debian.org (original mantido como %s)'
+MSG_pt_BR[dropbear_no_ed25519]='este Dropbear é antigo demais para chaves de host ed25519; apenas rsa/ecdsa'
+MSG_pt_BR[dropbear_key_failed]='não foi possível gerar a chave de host Dropbear %s'
+MSG_pt_BR[certbot_rsa]='este certbot é antigo demais para certificados ECDSA; emitindo RSA em vez disso (mesmo TLS, handshake um pouco maior)'
+MSG_pt_BR[ubuntu_confirmed]='%s confirmado (versão %s)'
 MSG_pt_BR[unsupported_arch]='arquitetura não suportada: %s. Isto suporta apenas x86_64 (o binário Hysteria2 fixado é amd64); nada foi alterado.'
 MSG_pt_BR[domain_prompt]='Domínio apontado para este servidor (o registro A deve ser esta VPS):'
 MSG_pt_BR[no_domain_entered]='nenhum domínio informado'
@@ -1178,14 +1235,14 @@ MSG_pt_BR[setting_openvpn]='Configurando OpenVPN TCP/UDP 1194 com PKI local'
 MSG_pt_BR[openvpn_file_missing]='Arquivo OpenVPN %s ausente/vazio'
 MSG_pt_BR[openvpn_pam_missing]='Plugin PAM do OpenVPN não encontrado no pacote da distribuição'
 MSG_pt_BR[openvpn_download_missing]='Download OpenVPN %s ausente/vazio'
-MSG_pt_BR[configuring_socks5]='Configurando SOCKS5 autenticado (Dante) em 1080'
+MSG_pt_BR[configuring_socks5]='Configurando SOCKS5 autenticado em 1080'
 MSG_pt_BR[installing_hysteria]='Instalando Hysteria2 %s, o multiplexador UDP 53 e o DNSTT'
 MSG_pt_BR[hysteria_present]='Hysteria2 %s já presente e com hash verificado; não baixando novamente'
 MSG_pt_BR[hysteria_download_failed]='Download do Hysteria2 falhou: %s'
 MSG_pt_BR[hysteria_hash]='hash do Hysteria2 %s não corresponde ao sha256 fixado; recusando o binário'
 MSG_pt_BR[dnstt_built]='DNSTT %s já compilado; não recompilando'
 MSG_pt_BR[dnstt_building]='Compilando DNSTT %s do commit fixado (precisa de rede para módulos Go)'
-MSG_pt_BR[go_missing]='golang-1.23 instalado, mas %s está ausente'
+MSG_pt_BR[go_missing]='toolchain Go instalada, mas %s está ausente'
 MSG_pt_BR[dnstt_commit_mismatch]='A tag DNSTT %s é o commit %s, não o fixado %s; recusando compilá-la'
 MSG_pt_BR[dnstt_no_dir]='O código-fonte do DNSTT não tem o diretório %s; o layout upstream mudou'
 MSG_pt_BR[dnstt_build_no_binary]='A compilação do DNSTT não produziu %s'
@@ -1286,11 +1343,19 @@ MSG_ru[warning_prefix]='предупреждение'
 MSG_ru[error_prefix]='ошибка'
 MSG_ru[install_failed]='УСТАНОВКА НЕ УДАЛАСЬ на строке %s: %s'
 MSG_ru[install_failed_log]='Ничего после этой точки не выполнялось. Полный журнал: %s'
+MSG_ru[step_of]='Шаг %s из %s — %s'
+MSG_ru[checking_server]='Проверка сервера и домена'
+MSG_ru[dropbear_reapply_failed]='Не удалось снова применить выбранную версию Dropbear; сохранён прежний Dropbear'
 MSG_ru[unknown_argument]='неизвестный аргумент: %s'
 MSG_ru[run_as_root]='запускайте от root'
 MSG_ru[language_label]='Язык: %s'
-MSG_ru[unsupported_os]='неподдерживаемая ОС: %s. Поддерживаются только Ubuntu 22.04, 24.04 и 26.04; чистый отказ вместо полуустановки.'
-MSG_ru[ubuntu_confirmed]='Ubuntu %s подтверждена (%s)'
+MSG_ru[unsupported_os]='неподдерживаемая ОС: %s. Поддерживаются только Ubuntu 20.04, 22.04, 24.04 и 26.04 и Debian 10, 11, 12 и 13; чистый отказ вместо полуустановки.'
+MSG_ru[eol_os]='%s достиг конца срока поддержки или близок к нему: регулярных обновлений безопасности больше нет. Установка работает, но более новая ОС безопаснее для туннельного сервера.'
+MSG_ru[archived_sources]='%s архивирован: %s теперь указывает на archive.debian.org (оригинал сохранён как %s)'
+MSG_ru[dropbear_no_ed25519]='этот Dropbear слишком стар для хост-ключей ed25519; только rsa/ecdsa'
+MSG_ru[dropbear_key_failed]='не удалось создать хост-ключ Dropbear %s'
+MSG_ru[certbot_rsa]='этот certbot слишком стар для сертификатов ECDSA; выпускается RSA (тот же TLS, чуть больший handshake)'
+MSG_ru[ubuntu_confirmed]='%s подтверждён (версия %s)'
 MSG_ru[unsupported_arch]='неподдерживаемая архитектура: %s. Поддерживается только x86_64 (закреплённый бинарник Hysteria2 — amd64); ничего не изменено.'
 MSG_ru[domain_prompt]='Домен, указывающий на этот сервер (его A-запись должна быть этим VPS):'
 MSG_ru[no_domain_entered]='домен не введён'
@@ -1360,14 +1425,14 @@ MSG_ru[setting_openvpn]='Настройка OpenVPN TCP/UDP 1194 с локаль
 MSG_ru[openvpn_file_missing]='Файл OpenVPN %s отсутствует/пуст'
 MSG_ru[openvpn_pam_missing]='Плагин OpenVPN PAM не найден в пакете дистрибутива'
 MSG_ru[openvpn_download_missing]='Загрузка OpenVPN %s отсутствует/пуста'
-MSG_ru[configuring_socks5]='Настройка аутентифицированного SOCKS5 (Dante) на 1080'
+MSG_ru[configuring_socks5]='Настройка аутентифицированного SOCKS5 на 1080'
 MSG_ru[installing_hysteria]='Установка Hysteria2 %s, мультиплексора UDP 53 и DNSTT'
 MSG_ru[hysteria_present]='Hysteria2 %s уже есть и хэш проверен; повторная загрузка не нужна'
 MSG_ru[hysteria_download_failed]='Загрузка Hysteria2 не удалась: %s'
 MSG_ru[hysteria_hash]='хэш Hysteria2 %s не совпадает с закреплённым sha256; отказ от бинарника'
 MSG_ru[dnstt_built]='DNSTT %s уже собран; пересборка не нужна'
 MSG_ru[dnstt_building]='Сборка DNSTT %s из закреплённого коммита (нужна сеть для модулей Go)'
-MSG_ru[go_missing]='golang-1.23 установлен, но %s отсутствует'
+MSG_ru[go_missing]='инструменты Go установлены, но %s отсутствует'
 MSG_ru[dnstt_commit_mismatch]='Тег DNSTT %s — коммит %s, а не закреплённый %s; отказ от сборки'
 MSG_ru[dnstt_no_dir]='В исходнике DNSTT нет каталога %s; структура апстрима изменилась'
 MSG_ru[dnstt_build_no_binary]='Сборка DNSTT не создала %s'
@@ -1468,11 +1533,19 @@ MSG_ar[warning_prefix]='تحذير'
 MSG_ar[error_prefix]='خطأ'
 MSG_ar[install_failed]='فشل التثبيت عند السطر %s: %s'
 MSG_ar[install_failed_log]='لم يعمل شيء بعد هذه النقطة. السجل الكامل: %s'
+MSG_ar[step_of]='الخطوة %s من %s — %s'
+MSG_ar[checking_server]='فحص الخادم والنطاق'
+MSG_ar[dropbear_reapply_failed]='تعذر إعادة تطبيق إصدار Dropbear المختار؛ تم الاحتفاظ بـ Dropbear السابق'
 MSG_ar[unknown_argument]='وسيطة غير معروفة: %s'
 MSG_ar[run_as_root]='شغّل كـ root'
 MSG_ar[language_label]='اللغة: %s'
-MSG_ar[unsupported_os]='نظام غير مدعوم: %s. هذا يدعم Ubuntu 22.04 و24.04 و26.04 فقط؛ الرفض بنظافة بدل التثبيت النصفي.'
-MSG_ar[ubuntu_confirmed]='تُأكد Ubuntu %s (%s)'
+MSG_ar[unsupported_os]='نظام غير مدعوم: %s. هذا يدعم Ubuntu 20.04 و22.04 و24.04 و26.04 وDebian 10 و11 و12 و13 فقط؛ الرفض بنظافة بدل التثبيت النصفي.'
+MSG_ar[eol_os]='%s وصل إلى نهاية عمره أو اقترب منها: لم يعد يتلقى تحديثات أمان منتظمة. التثبيت يعمل، لكن نظامًا أحدث أكثر أمانًا لخادم النفق.'
+MSG_ar[archived_sources]='%s مؤرشف: %s يشير الآن إلى archive.debian.org (الأصل محفوظ باسم %s)'
+MSG_ar[dropbear_no_ed25519]='هذا Dropbear قديم جدًا لمفاتيح مضيف ed25519؛ rsa/ecdsa فقط'
+MSG_ar[dropbear_key_failed]='تعذر إنشاء مفتاح مضيف Dropbear %s'
+MSG_ar[certbot_rsa]='هذا certbot قديم جدًا لشهادات ECDSA؛ سيتم إصدار RSA بدلاً من ذلك (نفس TLS، مصافحة أكبر قليلاً)'
+MSG_ar[ubuntu_confirmed]='تم تأكيد %s (الإصدار %s)'
 MSG_ar[unsupported_arch]='معمارية غير مدعومة: %s. هذا يدعم x86_64 فقط (ملف Hysteria2 المثبّت amd64)؛ لم يتغير شيء.'
 MSG_ar[domain_prompt]='النطاق الموجّه إلى هذا الخادم (يجب أن يكون سجل A هو هذا VPS):'
 MSG_ar[no_domain_entered]='لم يُدخل نطاق'
@@ -1542,14 +1615,14 @@ MSG_ar[setting_openvpn]='إعداد OpenVPN TCP/UDP 1194 مع PKI محلي'
 MSG_ar[openvpn_file_missing]='ملف OpenVPN %s مفقود/فارغ'
 MSG_ar[openvpn_pam_missing]='لم تُوجد إضافة OpenVPN PAM في حزمة التوزيعة'
 MSG_ar[openvpn_download_missing]='تنزيل OpenVPN %s مفقود/فارغ'
-MSG_ar[configuring_socks5]='تهيئة SOCKS5 موثّق (Dante) على 1080'
+MSG_ar[configuring_socks5]='تهيئة SOCKS5 موثّق على 1080'
 MSG_ar[installing_hysteria]='تثبيت Hysteria2 %s ومُجمّع UDP 53 وDNSTT'
 MSG_ar[hysteria_present]='Hysteria2 %s موجود بالفعل ومتحقق التجزئة؛ لن يُنزّل مجددًا'
 MSG_ar[hysteria_download_failed]='فشل تنزيل Hysteria2: %s'
 MSG_ar[hysteria_hash]='عدم تطابق تجزئة Hysteria2 %s مع sha256 المثبّت؛ رفض الملف الثنائي'
 MSG_ar[dnstt_built]='DNSTT %s مبني بالفعل؛ لن يُعاد بناؤه'
 MSG_ar[dnstt_building]='بناء DNSTT %s من التزامه المثبّت (يحتاج شبكة لوحدات Go)'
-MSG_ar[go_missing]='golang-1.23 مثبّت لكن %s مفقود'
+MSG_ar[go_missing]='تم تثبيت أدوات Go لكن %s مفقود'
 MSG_ar[dnstt_commit_mismatch]='وسم DNSTT %s هو الالتزام %s، لا المثبّت %s؛ رفض بنائه'
 MSG_ar[dnstt_no_dir]='مصدر DNSTT بلا مجلد %s؛ تغيّر تخطيط المنبع'
 MSG_ar[dnstt_build_no_binary]='بناء DNSTT لم يُنتج %s'
@@ -1650,11 +1723,19 @@ MSG_tr[warning_prefix]='uyarı'
 MSG_tr[error_prefix]='hata'
 MSG_tr[install_failed]='KURULUM BAŞARISIZ, satır %s: %s'
 MSG_tr[install_failed_log]='Bu noktadan sonra hiçbir şey çalışmadı. Tam günlük: %s'
+MSG_tr[step_of]='%s/%s adım — %s'
+MSG_tr[checking_server]='Sunucu ve alan adı kontrol ediliyor'
+MSG_tr[dropbear_reapply_failed]='Seçilen Dropbear sürümü yeniden uygulanamadı; önceki Dropbear korundu'
 MSG_tr[unknown_argument]='bilinmeyen bağımsız değişken: %s'
 MSG_tr[run_as_root]='root olarak çalıştırın'
 MSG_tr[language_label]='Dil: %s'
-MSG_tr[unsupported_os]='desteklenmeyen işletim sistemi: %s. Bu yalnızca Ubuntu 22.04, 24.04 ve 26.04 destekler; yarı kurulum yapmak yerine temiz şekilde reddediliyor.'
-MSG_tr[ubuntu_confirmed]='Ubuntu %s onaylandı (%s)'
+MSG_tr[unsupported_os]='desteklenmeyen işletim sistemi: %s. Bu yalnızca Ubuntu 20.04, 22.04, 24.04 ve 26.04 ve Debian 10, 11, 12 ve 13 destekler; yarı kurulum yapmak yerine temiz şekilde reddediliyor.'
+MSG_tr[eol_os]='%s kullanım ömrünün sonunda veya yakınında: artık düzenli güvenlik güncellemesi almıyor. Kurulum çalışır, ancak daha yeni bir işletim sistemi tünel sunucusu için daha güvenlidir.'
+MSG_tr[archived_sources]='%s arşivlendi: %s artık archive.debian.org adresini gösteriyor (orijinal %s olarak saklandı)'
+MSG_tr[dropbear_no_ed25519]='bu Dropbear ed25519 ana bilgisayar anahtarları için çok eski; yalnızca rsa/ecdsa'
+MSG_tr[dropbear_key_failed]='Dropbear %s ana bilgisayar anahtarı oluşturulamadı'
+MSG_tr[certbot_rsa]='bu certbot ECDSA sertifikaları için çok eski; onun yerine RSA veriliyor (aynı TLS, biraz daha büyük el sıkışma)'
+MSG_tr[ubuntu_confirmed]='%s doğrulandı (sürüm %s)'
 MSG_tr[unsupported_arch]='desteklenmeyen mimari: %s. Bu yalnızca x86_64 destekler (sabitlenen Hysteria2 ikilisi amd64'\''tür); hiçbir şey değiştirilmedi.'
 MSG_tr[domain_prompt]='Bu sunucuya yönlendirilen alan adı (A kaydı bu VPS olmalı):'
 MSG_tr[no_domain_entered]='alan adı girilmedi'
@@ -1724,14 +1805,14 @@ MSG_tr[setting_openvpn]='Yerel PKI ile OpenVPN TCP/UDP 1194 kuruluyor'
 MSG_tr[openvpn_file_missing]='OpenVPN dosyası %s eksik/boş'
 MSG_tr[openvpn_pam_missing]='OpenVPN PAM eklentisi dağıtım paketinde bulunamadı'
 MSG_tr[openvpn_download_missing]='OpenVPN indirmesi %s eksik/boş'
-MSG_tr[configuring_socks5]='Kimliği doğrulanmış SOCKS5 (Dante) 1080 üzerinde yapılandırılıyor'
+MSG_tr[configuring_socks5]='Kimliği doğrulanmış SOCKS5 1080 üzerinde yapılandırılıyor'
 MSG_tr[installing_hysteria]='Hysteria2 %s, UDP 53 çoklayıcısı ve DNSTT kuruluyor'
 MSG_tr[hysteria_present]='Hysteria2 %s zaten var ve özeti doğrulandı; yeniden indirilmiyor'
 MSG_tr[hysteria_download_failed]='Hysteria2 indirmesi başarısız: %s'
 MSG_tr[hysteria_hash]='Hysteria2 %s, sabitlenen sha256'\''ya karşı özet uyuşmazlığı; ikili reddediliyor'
 MSG_tr[dnstt_built]='DNSTT %s zaten oluşturuldu; yeniden oluşturulmuyor'
 MSG_tr[dnstt_building]='DNSTT %s sabitlenen commit'\''inden oluşturuluyor (Go modülleri için ağ gerekir)'
-MSG_tr[go_missing]='golang-1.23 kuruldu ancak %s eksik'
+MSG_tr[go_missing]='Go araç zinciri kuruldu ancak %s eksik'
 MSG_tr[dnstt_commit_mismatch]='DNSTT etiketi %s, commit %s, sabitlenen %s değil; oluşturulması reddediliyor'
 MSG_tr[dnstt_no_dir]='DNSTT kaynağında %s dizini yok; upstream düzeni değişti'
 MSG_tr[dnstt_build_no_binary]='DNSTT oluşturması %s üretmedi'
@@ -1832,11 +1913,19 @@ MSG_ur[warning_prefix]='انتباہ'
 MSG_ur[error_prefix]='خرابی'
 MSG_ur[install_failed]='انسٹال ناکام، سطر %s پر: %s'
 MSG_ur[install_failed_log]='اس نقطے کے بعد کچھ نہیں چلا۔ پورا لاگ: %s'
+MSG_ur[step_of]='مرحلہ %s از %s — %s'
+MSG_ur[checking_server]='سرور اور ڈومین کی جانچ'
+MSG_ur[dropbear_reapply_failed]='منتخب Dropbear ورژن دوبارہ لاگو نہیں ہو سکا؛ پچھلا Dropbear برقرار رکھا گیا'
 MSG_ur[unknown_argument]='نامعلوم argument: %s'
 MSG_ur[run_as_root]='root کے طور پر چلائیں'
 MSG_ur[language_label]='زبان: %s'
-MSG_ur[unsupported_os]='غیر معاون OS: %s۔ یہ صرف Ubuntu 22.04، 24.04 اور 26.04 کی حمایت کرتا ہے؛ آدھا انسٹال کرنے کے بجائے صاف انکار کیا جا رہا ہے۔'
-MSG_ur[ubuntu_confirmed]='Ubuntu %s کی تصدیق ہو گئی (%s)'
+MSG_ur[unsupported_os]='غیر معاون OS: %s۔ یہ صرف Ubuntu 20.04، 22.04، 24.04 اور 26.04 اور Debian 10، 11، 12 اور 13 کی حمایت کرتا ہے؛ آدھا انسٹال کرنے کے بجائے صاف انکار کیا جا رہا ہے۔'
+MSG_ur[eol_os]='%s اپنی عمر کے اختتام پر یا اس کے قریب ہے: اسے اب باقاعدہ سیکیورٹی اپڈیٹس نہیں ملتیں۔ انسٹال کام کرتا ہے، لیکن نیا OS ٹنل سرور کے لیے زیادہ محفوظ ہے۔'
+MSG_ur[archived_sources]='%s آرکائیو ہو چکا ہے: %s اب archive.debian.org کی طرف اشارہ کرتا ہے (اصل %s کے طور پر محفوظ ہے)'
+MSG_ur[dropbear_no_ed25519]='یہ Dropbear ed25519 ہوسٹ کیز کے لیے بہت پرانا ہے؛ صرف rsa/ecdsa'
+MSG_ur[dropbear_key_failed]='Dropbear %s ہوسٹ کی نہیں بن سکی'
+MSG_ur[certbot_rsa]='یہ certbot ECDSA سرٹیفکیٹس کے لیے بہت پرانا ہے؛ اس کے بجائے RSA جاری کیا جا رہا ہے (وہی TLS، تھوڑا بڑا ہینڈ شیک)'
+MSG_ur[ubuntu_confirmed]='%s کی تصدیق ہو گئی (ورژن %s)'
 MSG_ur[unsupported_arch]='غیر معاون architecture: %s۔ یہ صرف x86_64 کی حمایت کرتا ہے (pinned Hysteria2 binary amd64 ہے)؛ کچھ نہیں بدلا گیا۔'
 MSG_ur[domain_prompt]='اس سرور کی طرف اشارہ کرتا ڈومین (اس کا A ریکارڈ یہ VPS ہونا چاہیے):'
 MSG_ur[no_domain_entered]='کوئی ڈومین نہیں ڈالا گیا'
@@ -1906,14 +1995,14 @@ MSG_ur[setting_openvpn]='مقامی PKI کے ساتھ OpenVPN TCP/UDP 1194 سی�
 MSG_ur[openvpn_file_missing]='OpenVPN فائل %s غائب/خالی ہے'
 MSG_ur[openvpn_pam_missing]='distro package میں OpenVPN PAM plugin نہیں ملا'
 MSG_ur[openvpn_download_missing]='OpenVPN ڈاؤن لوڈ %s غائب/خالی ہے'
-MSG_ur[configuring_socks5]='1080 پر تصدیق شدہ SOCKS5 (Dante) ترتیب دیا جا رہا ہے'
+MSG_ur[configuring_socks5]='1080 پر تصدیق شدہ SOCKS5 ترتیب دیا جا رہا ہے'
 MSG_ur[installing_hysteria]='Hysteria2 %s، UDP 53 multiplexer اور DNSTT انسٹال ہو رہے ہیں'
 MSG_ur[hysteria_present]='Hysteria2 %s پہلے سے موجود اور hash تصدیق شدہ ہے؛ دوبارہ ڈاؤن لوڈ نہیں ہو رہا'
 MSG_ur[hysteria_download_failed]='Hysteria2 ڈاؤن لوڈ ناکام: %s'
 MSG_ur[hysteria_hash]='Hysteria2 %s hash pinned sha256 سے نہیں ملتا؛ binary مسترد کی جا رہی ہے'
 MSG_ur[dnstt_built]='DNSTT %s پہلے سے بنا ہوا ہے؛ دوبارہ نہیں بنایا جا رہا'
 MSG_ur[dnstt_building]='DNSTT %s اس کے pinned commit سے بنایا جا رہا ہے (Go modules کے لیے نیٹ ورک چاہیے)'
-MSG_ur[go_missing]='golang-1.23 انسٹال ہوا مگر %s غائب ہے'
+MSG_ur[go_missing]='Go ٹول چین انسٹال ہوا مگر %s غائب ہے'
 MSG_ur[dnstt_commit_mismatch]='DNSTT tag %s commit %s ہے، pinned %s نہیں؛ بنانے سے انکار'
 MSG_ur[dnstt_no_dir]='DNSTT source میں %s ڈائریکٹری نہیں؛ upstream ترتیب بدل گئی ہے'
 MSG_ur[dnstt_build_no_binary]='DNSTT build نے کوئی %s نہ بنایا'
@@ -2014,11 +2103,19 @@ MSG_hi[warning_prefix]='चेतावनी'
 MSG_hi[error_prefix]='त्रुटि'
 MSG_hi[install_failed]='INSTALL विफल पंक्ति %s पर: %s'
 MSG_hi[install_failed_log]='इस बिंदु के बाद कुछ नहीं चला। पूरा log: %s'
+MSG_hi[step_of]='चरण %s / %s — %s'
+MSG_hi[checking_server]='सर्वर और डोमेन की जाँच'
+MSG_hi[dropbear_reapply_failed]='चुना गया Dropbear संस्करण फिर से लागू नहीं हो सका; पिछला Dropbear रखा गया'
 MSG_hi[unknown_argument]='अज्ञात argument: %s'
 MSG_hi[run_as_root]='root के रूप में चलाएँ'
 MSG_hi[language_label]='भाषा: %s'
-MSG_hi[unsupported_os]='असमर्थित OS: %s। यह केवल Ubuntu 22.04, 24.04 और 26.04 समर्थित करता है; आधा स्थापित करने के बजाय साफ़ इनकार किया जा रहा है।'
-MSG_hi[ubuntu_confirmed]='Ubuntu %s पुष्टि की गई (%s)'
+MSG_hi[unsupported_os]='असमर्थित OS: %s। यह केवल Ubuntu 20.04, 22.04, 24.04 और 26.04 और Debian 10, 11, 12 और 13 का समर्थन करता है; आधा इंस्टॉल करने के बजाय साफ़ इनकार किया जा रहा है।'
+MSG_hi[eol_os]='%s अपने जीवन के अंत पर या उसके करीब है: इसे अब नियमित सुरक्षा अपडेट नहीं मिलते। इंस्टॉल काम करता है, लेकिन नया OS टनल सर्वर के लिए अधिक सुरक्षित है।'
+MSG_hi[archived_sources]='%s संग्रहीत है: %s अब archive.debian.org की ओर इशारा करता है (मूल %s के रूप में रखा गया है)'
+MSG_hi[dropbear_no_ed25519]='यह Dropbear ed25519 होस्ट कुंजियों के लिए बहुत पुराना है; केवल rsa/ecdsa'
+MSG_hi[dropbear_key_failed]='Dropbear %s होस्ट कुंजी नहीं बन सकी'
+MSG_hi[certbot_rsa]='यह certbot ECDSA प्रमाणपत्रों के लिए बहुत पुराना है; इसके बजाय RSA जारी किया जा रहा है (वही TLS, थोड़ा बड़ा हैंडशेक)'
+MSG_hi[ubuntu_confirmed]='%s की पुष्टि हुई (संस्करण %s)'
 MSG_hi[unsupported_arch]='असमर्थित architecture: %s। यह केवल x86_64 समर्थित करता है (pinned Hysteria2 binary amd64 है); कुछ नहीं बदला गया।'
 MSG_hi[domain_prompt]='इस सर्वर की ओर इंगित डोमेन (इसका A रिकॉर्ड यह VPS होना चाहिए):'
 MSG_hi[no_domain_entered]='कोई डोमेन दर्ज नहीं'
@@ -2088,14 +2185,14 @@ MSG_hi[setting_openvpn]='स्थानीय PKI सहित OpenVPN TCP/UDP 
 MSG_hi[openvpn_file_missing]='OpenVPN फ़ाइल %s गायब/खाली'
 MSG_hi[openvpn_pam_missing]='Distro package में OpenVPN PAM plugin नहीं मिला'
 MSG_hi[openvpn_download_missing]='OpenVPN download %s गायब/खाली'
-MSG_hi[configuring_socks5]='1080 पर प्रमाणीकृत SOCKS5 (Dante) कॉन्फ़िगर किया जा रहा है'
+MSG_hi[configuring_socks5]='1080 पर प्रमाणीकृत SOCKS5 कॉन्फ़िगर किया जा रहा है'
 MSG_hi[installing_hysteria]='Hysteria2 %s, UDP 53 multiplexer और DNSTT स्थापित किए जा रहे हैं'
 MSG_hi[hysteria_present]='Hysteria2 %s पहले से मौजूद और hash-सत्यापित है; इसे फिर download नहीं किया जा रहा'
 MSG_hi[hysteria_download_failed]='Hysteria2 download विफल: %s'
 MSG_hi[hysteria_hash]='Hysteria2 %s hash pinned sha256 से मेल नहीं खाता; binary अस्वीकार किया जा रहा है'
 MSG_hi[dnstt_built]='DNSTT %s पहले से बना है; इसे फिर नहीं बनाया जा रहा'
 MSG_hi[dnstt_building]='DNSTT %s उसके pinned commit से बनाया जा रहा है (Go modules के लिए नेटवर्क चाहिए)'
-MSG_hi[go_missing]='golang-1.23 स्थापित लेकिन %s गायब है'
+MSG_hi[go_missing]='Go टूलचेन स्थापित लेकिन %s गायब है'
 MSG_hi[dnstt_commit_mismatch]='DNSTT tag %s commit %s है, pinned %s नहीं; इसे बनाने से इनकार'
 MSG_hi[dnstt_no_dir]='DNSTT source में कोई %s directory नहीं है; upstream layout बदल गया है'
 MSG_hi[dnstt_build_no_binary]='DNSTT build ने कोई %s नहीं बनाया'
@@ -2196,11 +2293,19 @@ MSG_zh_CN[warning_prefix]='警告'
 MSG_zh_CN[error_prefix]='错误'
 MSG_zh_CN[install_failed]='安装在第 %s 行失败：%s'
 MSG_zh_CN[install_failed_log]='此点之后没有任何内容运行。完整日志：%s'
+MSG_zh_CN[step_of]='第 %s 步，共 %s 步 — %s'
+MSG_zh_CN[checking_server]='检查服务器和域名'
+MSG_zh_CN[dropbear_reapply_failed]='无法重新应用所选 Dropbear 版本；已保留之前的 Dropbear'
 MSG_zh_CN[unknown_argument]='未知参数：%s'
 MSG_zh_CN[run_as_root]='以 root 运行'
 MSG_zh_CN[language_label]='语言：%s'
-MSG_zh_CN[unsupported_os]='不支持的 OS：%s。此仅支持 Ubuntu 22.04、24.04 和 26.04；干净地拒绝，而不是半安装。'
-MSG_zh_CN[ubuntu_confirmed]='Ubuntu %s 已确认（%s）'
+MSG_zh_CN[unsupported_os]='不支持的操作系统：%s。仅支持 Ubuntu 20.04、22.04、24.04 和 26.04 以及 Debian 10、11、12 和 13；干净地拒绝，而不是安装一半。'
+MSG_zh_CN[eol_os]='%s 已达到或接近生命周期结束：它不再获得定期安全更新。安装可以完成，但较新的操作系统对隧道服务器更安全。'
+MSG_zh_CN[archived_sources]='%s 已归档：%s 现在指向 archive.debian.org（原件保留为 %s）'
+MSG_zh_CN[dropbear_no_ed25519]='此 Dropbear 太旧，不支持 ed25519 主机密钥；仅 rsa/ecdsa'
+MSG_zh_CN[dropbear_key_failed]='无法生成 Dropbear %s 主机密钥'
+MSG_zh_CN[certbot_rsa]='此 certbot 太旧，不支持 ECDSA 证书；改发 RSA（相同的 TLS，握手稍大）'
+MSG_zh_CN[ubuntu_confirmed]='%s 已确认（版本 %s）'
 MSG_zh_CN[unsupported_arch]='不支持的架构：%s。此仅支持 x86_64（固定的 Hysteria2 二进制文件是 amd64）；未更改任何内容。'
 MSG_zh_CN[domain_prompt]='指向此服务器的域名（其 A 记录必须是此 VPS）：'
 MSG_zh_CN[no_domain_entered]='未输入域名'
@@ -2270,14 +2375,14 @@ MSG_zh_CN[setting_openvpn]='正在用本地 PKI 设置 OpenVPN TCP/UDP 1194'
 MSG_zh_CN[openvpn_file_missing]='OpenVPN 文件 %s 缺失/为空'
 MSG_zh_CN[openvpn_pam_missing]='发行版软件包中未找到 OpenVPN PAM 插件'
 MSG_zh_CN[openvpn_download_missing]='OpenVPN 下载 %s 缺失/为空'
-MSG_zh_CN[configuring_socks5]='正在 1080 上配置已认证 SOCKS5 (Dante)'
+MSG_zh_CN[configuring_socks5]='正在 1080 上配置已认证 SOCKS5'
 MSG_zh_CN[installing_hysteria]='正在安装 Hysteria2 %s、UDP 53 多路复用器和 DNSTT'
 MSG_zh_CN[hysteria_present]='Hysteria2 %s 已存在且哈希已验证；不再下载'
 MSG_zh_CN[hysteria_download_failed]='Hysteria2 下载失败：%s'
 MSG_zh_CN[hysteria_hash]='Hysteria2 %s 与固定的 sha256 哈希不匹配；拒绝该二进制文件'
 MSG_zh_CN[dnstt_built]='DNSTT %s 已构建；不再构建'
 MSG_zh_CN[dnstt_building]='正在从其固定提交构建 DNSTT %s（Go 模块需要网络）'
-MSG_zh_CN[go_missing]='golang-1.23 已安装但 %s 缺失'
+MSG_zh_CN[go_missing]='Go 工具链已安装但 %s 缺失'
 MSG_zh_CN[dnstt_commit_mismatch]='DNSTT 标签 %s 是提交 %s，不是固定的 %s；拒绝构建'
 MSG_zh_CN[dnstt_no_dir]='DNSTT 源码没有 %s 目录；上游布局已更改'
 MSG_zh_CN[dnstt_build_no_binary]='DNSTT 构建未生成 %s'
@@ -2378,11 +2483,19 @@ MSG_ko[warning_prefix]='경고'
 MSG_ko[error_prefix]='오류'
 MSG_ko[install_failed]='%s행에서 설치 실패: %s'
 MSG_ko[install_failed_log]='이 지점 이후 아무것도 실행되지 않았습니다. 전체 로그: %s'
+MSG_ko[step_of]='%s단계 중 %s단계 — %s'
+MSG_ko[checking_server]='서버 및 도메인 확인'
+MSG_ko[dropbear_reapply_failed]='선택한 Dropbear 버전을 다시 적용할 수 없어 이전 Dropbear를 유지했습니다'
 MSG_ko[unknown_argument]='알 수 없는 인수: %s'
 MSG_ko[run_as_root]='root로 실행'
 MSG_ko[language_label]='언어: %s'
-MSG_ko[unsupported_os]='지원되지 않는 OS: %s. Ubuntu 22.04, 24.04, 26.04만 지원합니다. 반만 설치하지 않고 깔끔히 거부합니다.'
-MSG_ko[ubuntu_confirmed]='Ubuntu %s 확인됨 (%s)'
+MSG_ko[unsupported_os]='지원되지 않는 OS: %s. Ubuntu 20.04, 22.04, 24.04, 26.04 및 Debian 10, 11, 12, 13만 지원합니다. 절반만 설치하지 않고 깨끗하게 거부합니다.'
+MSG_ko[eol_os]='%s은(는) 지원 종료 상태이거나 그에 가깝습니다. 더 이상 정기 보안 업데이트를 받지 못합니다. 설치는 되지만, 터널 서버에는 더 새로운 OS가 더 안전합니다.'
+MSG_ko[archived_sources]='%s은(는) 아카이브되었습니다. %s이(가) 이제 archive.debian.org를 가리킵니다(원본은 %s로 보관됨)'
+MSG_ko[dropbear_no_ed25519]='이 Dropbear는 ed25519 호스트 키를 지원하기에는 너무 오래되었습니다. rsa/ecdsa만 사용합니다'
+MSG_ko[dropbear_key_failed]='Dropbear %s 호스트 키를 생성할 수 없습니다'
+MSG_ko[certbot_rsa]='이 certbot은 ECDSA 인증서를 지원하기에는 너무 오래되었습니다. 대신 RSA를 발급합니다(같은 TLS, 약간 더 큰 핸드셰이크)'
+MSG_ko[ubuntu_confirmed]='%s 확인됨 (버전 %s)'
 MSG_ko[unsupported_arch]='지원되지 않는 아키텍처: %s. x86_64만 지원합니다(고정된 Hysteria2 바이너리는 amd64). 아무것도 변경되지 않았습니다.'
 MSG_ko[domain_prompt]='이 서버를 가리키는 도메인(A 레코드가 이 VPS여야 함):'
 MSG_ko[no_domain_entered]='도메인 입력 안 됨'
@@ -2452,14 +2565,14 @@ MSG_ko[setting_openvpn]='로컬 PKI로 OpenVPN TCP/UDP 1194 설정 중'
 MSG_ko[openvpn_file_missing]='OpenVPN 파일 %s 없음/비어 있음'
 MSG_ko[openvpn_pam_missing]='배포판 패키지에서 OpenVPN PAM 플러그인을 찾을 수 없음'
 MSG_ko[openvpn_download_missing]='OpenVPN 다운로드 %s 없음/비어 있음'
-MSG_ko[configuring_socks5]='1080에서 인증 SOCKS5 (Dante) 구성 중'
+MSG_ko[configuring_socks5]='1080에서 인증 SOCKS5 구성 중'
 MSG_ko[installing_hysteria]='Hysteria2 %s, UDP 53 멀티플렉서, DNSTT 설치 중'
 MSG_ko[hysteria_present]='Hysteria2 %s가 이미 있고 해시 검증됨. 다시 다운로드하지 않음'
 MSG_ko[hysteria_download_failed]='Hysteria2 다운로드 실패: %s'
 MSG_ko[hysteria_hash]='Hysteria2 %s 해시가 고정된 sha256과 불일치. 바이너리를 거부합니다'
 MSG_ko[dnstt_built]='DNSTT %s가 이미 빌드됨. 다시 빌드하지 않음'
 MSG_ko[dnstt_building]='고정된 커밋에서 DNSTT %s 빌드 중(Go 모듈용 네트워크 필요)'
-MSG_ko[go_missing]='golang-1.23이 설치되었지만 %s가 없습니다'
+MSG_ko[go_missing]='Go 도구 체인이 설치되었지만 %s가 없습니다'
 MSG_ko[dnstt_commit_mismatch]='DNSTT 태그 %s는 커밋 %s이며 고정된 %s가 아닙니다. 빌드를 거부합니다'
 MSG_ko[dnstt_no_dir]='DNSTT 소스에 %s 디렉터리가 없습니다. 업스트림 레이아웃이 바뀌었습니다'
 MSG_ko[dnstt_build_no_binary]='DNSTT 빌드가 %s를 만들지 못했습니다'
@@ -2560,11 +2673,19 @@ MSG_ja[warning_prefix]='警告'
 MSG_ja[error_prefix]='エラー'
 MSG_ja[install_failed]='インストール失敗（行 %s）: %s'
 MSG_ja[install_failed_log]='この時点以降は何も実行されていません。完全なログ: %s'
+MSG_ja[step_of]='ステップ %s / %s — %s'
+MSG_ja[checking_server]='サーバーとドメインを確認中'
+MSG_ja[dropbear_reapply_failed]='選択した Dropbear バージョンを再適用できなかったため、以前の Dropbear を維持しました'
 MSG_ja[unknown_argument]='不明な引数: %s'
 MSG_ja[run_as_root]='root で実行してください'
 MSG_ja[language_label]='言語: %s'
-MSG_ja[unsupported_os]='対応していない OS: %s。これは Ubuntu 22.04、24.04、26.04 のみ対応します。中途半端にインストールせず、きれいに拒否します。'
-MSG_ja[ubuntu_confirmed]='Ubuntu %s を確認しました (%s)'
+MSG_ja[unsupported_os]='サポートされていないOS: %s。Ubuntu 20.04、22.04、24.04、26.04とDebian 10、11、12、13のみをサポートします。中途半端にインストールせず、きれいに拒否します。'
+MSG_ja[eol_os]='%s はサポート終了か、その近くです。通常のセキュリティ更新はもう受けられません。インストールはできますが、トンネルサーバーには新しいOSの方が安全です。'
+MSG_ja[archived_sources]='%s はアーカイブされています。%s は archive.debian.org を指すようになりました（元のファイルは %s として保持）'
+MSG_ja[dropbear_no_ed25519]='このDropbearは古すぎてed25519ホストキーをサポートしません。rsa/ecdsaのみです'
+MSG_ja[dropbear_key_failed]='Dropbear %s ホストキーを生成できませんでした'
+MSG_ja[certbot_rsa]='このcertbotは古すぎてECDSA証明書に対応していません。代わりにRSAを発行します（同じTLS、ハンドシェイクが少し大きくなります）'
+MSG_ja[ubuntu_confirmed]='%s を確認しました（バージョン %s）'
 MSG_ja[unsupported_arch]='対応していないアーキテクチャ: %s。これは x86_64 のみ対応します（固定された Hysteria2 バイナリは amd64）。何も変更していません。'
 MSG_ja[domain_prompt]='このサーバーを指すドメイン（A レコードがこの VPS でなければなりません）:'
 MSG_ja[no_domain_entered]='ドメインが入力されていません'
@@ -2634,14 +2755,14 @@ MSG_ja[setting_openvpn]='ローカル PKI で OpenVPN TCP/UDP 1194 を設定中'
 MSG_ja[openvpn_file_missing]='OpenVPN ファイル %s がない/空です'
 MSG_ja[openvpn_pam_missing]='ディストリビューションのパッケージに OpenVPN PAM プラグインが見つかりません'
 MSG_ja[openvpn_download_missing]='OpenVPN ダウンロード %s がない/空です'
-MSG_ja[configuring_socks5]='1080 で認証付き SOCKS5 (Dante) を設定中'
+MSG_ja[configuring_socks5]='1080 で認証付き SOCKS5 を設定中'
 MSG_ja[installing_hysteria]='Hysteria2 %s、UDP 53 マルチプレクサー、DNSTT をインストール中'
 MSG_ja[hysteria_present]='Hysteria2 %s はすでにあり、ハッシュ検証済みです。再ダウンロードしません'
 MSG_ja[hysteria_download_failed]='Hysteria2 ダウンロードに失敗しました: %s'
 MSG_ja[hysteria_hash]='Hysteria2 %s のハッシュが固定された sha256 と一致しません。バイナリを拒否します'
 MSG_ja[dnstt_built]='DNSTT %s はすでにビルド済みです。再ビルドしません'
 MSG_ja[dnstt_building]='固定されたコミットから DNSTT %s をビルド中（Go モジュール用にネットワークが必要）'
-MSG_ja[go_missing]='golang-1.23 をインストールしましたが %s がありません'
+MSG_ja[go_missing]='Goツールチェーンをインストールしましたが %s がありません'
 MSG_ja[dnstt_commit_mismatch]='DNSTT タグ %s はコミット %s で、固定された %s ではありません。ビルドを拒否します'
 MSG_ja[dnstt_no_dir]='DNSTT ソースに %s ディレクトリがありません。アップストリームの構成が変わっています'
 MSG_ja[dnstt_build_no_binary]='DNSTT ビルドで %s が生成されませんでした'
@@ -2886,6 +3007,33 @@ select_language() {
 
 
 log()  { printf '\n==> %s\n' "$*"; }
+
+# Step-by-step screens on a real terminal only: each phase clears the
+# screen and shows the header, Step N of 19 and a progress bar, with
+# only that step's live log under it. The full log still goes to
+# LOG_FILE through tee exactly as before; detached/non-tty runs and
+# TERM=dumb get the plain log with no escape codes at all. A failure
+# never clears: on_error prints on the step screen that failed.
+STEP_N=0
+STEP_TOTAL=19
+STEP_TTY=0
+if [[ -t 1 && "${TERM:-}" != "dumb" ]] && ( : <> /dev/tty ) 2>/dev/null; then
+    STEP_TTY=1
+fi
+step() {
+    STEP_N=$((STEP_N + 1))
+    if [[ $STEP_TTY -eq 1 ]]; then
+        local filled=$((STEP_N * 30 / STEP_TOTAL)) bar="" i
+        for ((i = 0; i < 30; i++)); do
+            if (( i < filled )); then bar+="█"; else bar+="░"; fi
+        done
+        printf '\033[2J\033[H' > /dev/tty
+        printf '© TECHCLIN · UNIFIED VPS GLOBAL [ v%s ]\n' "$SCRIPT_VERSION" > /dev/tty
+        printf '\n  %s\n  [%s] %s/%s\n' "$(msg step_of "$STEP_N" "$STEP_TOTAL" "$*")" "$bar" \
+            "$STEP_N" "$STEP_TOTAL" > /dev/tty
+    fi
+    log "$*"
+}
 warn() { printf '%s: %s\n' "$(msg warning_prefix)" "$*" >&2; }
 die()  { printf '%s: %s\n' "$(msg error_prefix)" "$*" >&2; exit 1; }
 on_error() {
@@ -2931,15 +3079,23 @@ chmod 751 "$STATE_DIR"
 exec > >(tee -a "$LOG_FILE") 2>&1
 log "© TECHCLIN · UNIFIED VPS GLOBAL [ v$SCRIPT_VERSION ]"
 log "$(msg language_label "$LANGUAGE")"
+step "$(msg checking_server)"
 
 # --- One OS check, from ID + VERSION_ID (never the pretty name, so point
 # --- releases like 22.04.5 still match 22.04) ---------------------------
 # shellcheck disable=SC1091
 source /etc/os-release
-if [[ "${ID:-}" != "ubuntu" || ( "${VERSION_ID:-}" != "22.04" && "${VERSION_ID:-}" != "24.04" && "${VERSION_ID:-}" != "26.04" ) ]]; then
-    die "$(msg unsupported_os "${PRETTY_NAME:-unknown}")"
-fi
-log "$(msg ubuntu_confirmed "$VERSION_ID" "${PRETTY_NAME}")"
+OS_ID="${ID:-}"
+OS_VERSION="${VERSION_ID:-}"
+case "$OS_ID:$OS_VERSION" in
+    ubuntu:20.04|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|debian:10|debian:11|debian:12|debian:13) ;;
+    *) die "$(msg unsupported_os "${PRETTY_NAME:-unknown}")" ;;
+esac
+log "$(msg ubuntu_confirmed "${PRETTY_NAME}" "$OS_VERSION")"
+case "$OS_ID:$OS_VERSION" in
+    ubuntu:20.04|debian:10|debian:11)
+        warn "$(msg eol_os "${PRETTY_NAME}")" ;;
+esac
 
 # x86_64 only, said before the domain is even asked for and before any
 # package or config is touched. The Hysteria2 binary above is pinned by
@@ -2997,13 +3153,40 @@ log "$(msg domain_label "$DOMAIN")"
 # below is written; see the Match note there.
 export DEBIAN_FRONTEND=noninteractive
 export NEEDRESTART_MODE=l
-log "$(msg installing_packages)"
+# Debian 10 and 11 are archived: their suites left deb.debian.org
+# (11's security pool 404s there now), so a stock image's sources
+# cannot install current packages. Point Debian hosts at
+# archive.debian.org, once, with the original kept beside each file
+# -- said out loud, never a silent rewrite. Newer releases still
+# live on the normal mirrors and are not touched.
+if [[ "$OS_ID:$OS_VERSION" == "debian:10" || "$OS_ID:$OS_VERSION" == "debian:11" ]]; then
+    for src in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
+        [[ -f "$src" ]] || continue
+        if grep -qE '(deb|security|ftp[0-9]*\.[a-z]+)\.debian\.org' "$src"; then
+            [[ -e "$src.vps-autoscript.bak" ]] || cp "$src" "$src.vps-autoscript.bak"
+            sed -i -E 's#(deb|security|ftp[0-9]*\.[a-z]+)\.debian\.org#archive.debian.org#g' "$src"
+            warn "$(msg archived_sources "$PRETTY_NAME" "$src" "$src.vps-autoscript.bak")"
+        fi
+    done
+fi
+step "$(msg installing_packages)"
 apt-get -o DPkg::Lock::Timeout=600 update -y
+# dig is bind9-dnsutils everywhere supported except Debian 10, whose
+# BIND 9.11 still calls it dnsutils (and Debian 13 has no dnsutils at
+# all). Dante is packaged everywhere except Debian 13, which dropped
+# it; there the SOCKS5 port is served by this script's own
+# socks5_proxy.py instead (same accounts, same rules, same log).
+DNS_PKG="bind9-dnsutils"
+[[ "$OS_ID:$OS_VERSION" == "debian:10" ]] && DNS_PKG="dnsutils"
+DANTE_PKG="dante-server"
+if ! apt-cache policy dante-server 2>/dev/null | grep 'Candidate: [0-9]' >/dev/null; then
+    DANTE_PKG=""
+fi
 apt-get -o DPkg::Lock::Timeout=600 install -y \
     ca-certificates curl wget unzip jq openssl python3 ssl-cert \
     nginx certbot haproxy dropbear openssh-server openvpn stunnel4 \
-    dante-server iodine rclone vnstat fail2ban chrony haveged sysstat \
-    iptables iproute2 bind9-dnsutils cron ufw logrotate rsyslog
+    $DANTE_PKG iodine rclone vnstat fail2ban chrony haveged sysstat \
+    iptables iproute2 $DNS_PKG cron ufw logrotate rsyslog
 # easy-rsa Recommends opensc, which Recommends pcscd (smart-card daemon):
 # nothing here uses a smart card, and pcscd's setup failure is the one
 # red herring in an otherwise clean install log. easy-rsa only Depends
@@ -3107,15 +3290,17 @@ fetch_component() {
         die "$(msg download_install_failed "$name")"
     fi
 }
-log "$(msg fetching_components)"
+step "$(msg fetching_components)"
 fetch_component i18n.py "$I18N_SHA256" "$LIB_DIR/i18n.py"
 fetch_component manage.py "$MANAGE_SHA256" "$LIB_DIR/manage.py"
 fetch_component ssh_ws_proxy.py "$WS_SHA256" "$LIB_DIR/ssh_ws_proxy.py"
 fetch_component telegram_bot.py "$TELEGRAM_SHA256" "$LIB_DIR/telegram_bot.py"
 fetch_component udp53_mux.py "$UDP53_SHA256" "$LIB_DIR/udp53_mux.py"
+fetch_component socks5_proxy.py "$SOCKS_SHA256" "$LIB_DIR/socks5_proxy.py"
 fetch_component ssh_payload_proxy.py "$PAYLOAD_SHA256" "$LIB_DIR/ssh_payload_proxy.py"
+fetch_component openvpn_dns.py "$OPENVPN_DNS_SHA256" "$LIB_DIR/openvpn_dns.py"
 fetch_component web_panel.py "$PANEL_SHA256" "$LIB_DIR/web_panel.py"
-chmod 755 "$LIB_DIR/i18n.py" "$LIB_DIR/manage.py" "$LIB_DIR/ssh_ws_proxy.py" "$LIB_DIR/telegram_bot.py" "$LIB_DIR/udp53_mux.py" "$LIB_DIR/ssh_payload_proxy.py" "$LIB_DIR/web_panel.py"
+chmod 755 "$LIB_DIR/i18n.py" "$LIB_DIR/manage.py" "$LIB_DIR/ssh_ws_proxy.py" "$LIB_DIR/telegram_bot.py" "$LIB_DIR/udp53_mux.py" "$LIB_DIR/ssh_payload_proxy.py" "$LIB_DIR/socks5_proxy.py" "$LIB_DIR/openvpn_dns.py" "$LIB_DIR/web_panel.py"
 ln -sf "$LIB_DIR/manage.py" /usr/local/sbin/menu
 
 # --- Firewall: the saved Ports choice, all open where there is none.
@@ -3142,7 +3327,7 @@ ln -sf "$LIB_DIR/manage.py" /usr/local/sbin/menu
 # --- backend where it exists and on boot by
 # --- vps-autoscript-nat.service after UFW. ports apply needs no
 # --- account state, which is why it can run this early. -------------
-log "$(msg configuring_ufw)"
+step "$(msg configuring_ufw)"
 "$LIB_DIR/manage.py" ports apply
 
 # Random path segment for client downloads, generated once and kept.
@@ -3172,7 +3357,7 @@ fi
 # --- Kernel tuning: forwarding always, BBR only when the kernel really
 # --- offers it (a missing congestion module is a warning, not a reason
 # --- to abandon an otherwise good install) -------------------------------
-log "$(msg applying_sysctl)"
+step "$(msg applying_sysctl)"
 modprobe tcp_bbr 2>/dev/null || true
 {
     echo 'net.ipv4.ip_forward=1'
@@ -3280,18 +3465,26 @@ chmod 644 "$STATE_DIR/banner.txt" "$STATE_DIR/banner.plain.txt"
 # once choked on Match LocalPort (LP #2076023, fixed in noble openssh
 # 1:9.6p1-3ubuntu13.7); openssh-server is in the package list above so
 # an old image is brought current before this file is written.
-# 26.04's OpenSSH 10.2 turns PerSourcePenalties on by default and does
+# OpenSSH 9.8+ turns PerSourcePenalties on by default and does
 # not exempt loopback: every DNSTT user shares 127.0.0.1, so a few
 # failed tunnel logins would refuse the tunnel for everyone. Exempt
-# loopback only there -- 22.04/24.04 sshd does not know the keyword
-# and would refuse to start -- and leave penalties on for the public
+# loopback only there -- older sshd does not know the keyword and
+# would refuse to start -- and leave penalties on for the public
 # ports. LoginGraceTime (120s), MaxStartups (10:30:100) and MaxSessions
 # (10) keep their defaults: live DNSTT auth took 1-2s, and there is no
 # evidence any of them is the limit.
 SSHD_PENALTY_EXEMPT=""
-if [[ "$VERSION_ID" == "26.04" ]]; then
-    SSHD_PENALTY_EXEMPT="PerSourcePenaltyExemptList 127.0.0.1/32,::1/128"
+# Keyed to the OpenSSH version, not the distro: PerSourcePenalties
+# arrived in 9.8 (Ubuntu 26.04, Debian 13) and older sshd refuses the
+# keyword outright.
+SSHD_VERSION="$(ssh -V 2>&1 | sed -nE 's/.*OpenSSH_([0-9]+)\.([0-9]+).*/\1 \2/p')"
+if [[ -n "$SSHD_VERSION" ]]; then
+    read -r SSHD_MAJOR SSHD_MINOR <<<"$SSHD_VERSION"
+    if (( SSHD_MAJOR > 9 || (SSHD_MAJOR == 9 && SSHD_MINOR >= 8) )); then
+        SSHD_PENALTY_EXEMPT="PerSourcePenaltyExemptList 127.0.0.1/32,::1/128"
+    fi
 fi
+mkdir -p /etc/ssh/sshd_config.d
 cat > /etc/ssh/sshd_config.d/99-vps-autoscript.conf <<EOF
 Port 22
 Port 2222
@@ -3311,6 +3504,27 @@ Match Address 127.0.0.1 LocalPort 2223
     PermitRootLogin no
 Match all
 EOF
+# How the drop-in reaches sshd depends on the OpenSSH version.
+# Include in sshd_config arrived in 8.2: Ubuntu 20.04 (8.2) may ship
+# no sshd_config.d and no Include line, so add the Include at the
+# top, where newer distros already have it. Debian 10's 7.9 rejects
+# Include outright, so there the same block goes into sshd_config
+# itself, between markers at the top (first value wins in sshd, and
+# Port lines accumulate), replaced cleanly on every rerun and
+# stripped again by uninstall.
+if [[ -n "$SSHD_VERSION" ]] && (( SSHD_MAJOR < 8 || (SSHD_MAJOR == 8 && SSHD_MINOR < 2) )); then
+    SSHD_MAIN_TMP="$(mktemp)"
+    awk '/^# BEGIN vps-autoscript sshd$/{skip=1} !skip{print} /^# END vps-autoscript sshd$/{skip=0}' \
+        /etc/ssh/sshd_config > "$SSHD_MAIN_TMP"
+    { echo "# BEGIN vps-autoscript sshd"
+      cat /etc/ssh/sshd_config.d/99-vps-autoscript.conf
+      echo "# END vps-autoscript sshd"
+      cat "$SSHD_MAIN_TMP"; } > /etc/ssh/sshd_config.new
+    cat /etc/ssh/sshd_config.new > /etc/ssh/sshd_config
+    rm -f "$SSHD_MAIN_TMP" /etc/ssh/sshd_config.new
+elif ! grep -qE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' /etc/ssh/sshd_config; then
+    sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
+fi
 sshd -t
 # Ubuntu 24.04 and 26.04 socket-activate SSH, and it stays that way here.
 # An earlier version switched it to the traditional service (disable and
@@ -3386,7 +3600,7 @@ done
 log "$(msg ssh_answering)"
 
 # --- Dropbear: distro package, not an old source build ---------------------
-log "$(msg configuring_dropbear)"
+step "$(msg configuring_dropbear)"
 set_default() {  # file key value, whether or not the line exists yet
     local file="$1" key="$2" value="$3"
     if grep -q "^${key}=" "$file"; then
@@ -3410,8 +3624,50 @@ set_default /etc/default/dropbear DROPBEAR_EXTRA_ARGS "\"-p 143 -w -T 5 -K 60 -b
 set_default /etc/default/dropbear DROPBEAR_RECEIVE_WINDOW 524288
 for keytype in rsa ecdsa ed25519; do
     key="/etc/dropbear/dropbear_${keytype}_host_key"
-    [[ -s "$key" ]] || dropbearkey -t "$keytype" -f "$key"
+    if [[ ! -s "$key" ]] && ! dropbearkey -t "$keytype" -f "$key"; then
+        # Dropbear before 2020.79 (Debian 10, Ubuntu 20.04) has no
+        # ed25519 host keys at all; rsa/ecdsa still serve every client.
+        if [[ "$keytype" == "ed25519" ]]; then
+            rm -f "$key"
+            warn "$(msg dropbear_no_ed25519)"
+        else
+            die "$(msg dropbear_key_failed "$keytype")"
+        fi
+    fi
 done
+# Dropbear before Debian 12 ships no systemd unit, only an init
+# script; systemd's generated unit cannot be enabled, so write the
+# same unit Debian 12 packages (same /etc/default/dropbear inputs)
+# where the distro has none. Identified by its marker comment so
+# uninstall removes exactly this file.
+if [[ ! -e /lib/systemd/system/dropbear.service \
+        && ! -e /usr/lib/systemd/system/dropbear.service ]]; then
+    cat > /etc/systemd/system/dropbear.service <<'EOF'
+# vps-autoscript: distro Dropbear has no systemd unit on this OS
+[Unit]
+Description=Lightweight SSH server
+Documentation=man:dropbear(8)
+After=network.target
+
+[Service]
+Environment=DROPBEAR_PORT=22 DROPBEAR_RECEIVE_WINDOW=65536
+EnvironmentFile=-/etc/default/dropbear
+ExecStart=/usr/sbin/dropbear -EF -p "$DROPBEAR_PORT" -W "$DROPBEAR_RECEIVE_WINDOW" $DROPBEAR_EXTRA_ARGS
+KillMode=process
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+fi
+# Dropbear 2019.78 is the default; a version explicitly chosen
+# in the menu (or a manual override already on the box) survives
+# reruns/updates and is never overridden. Apply before the
+# restart below; if the default cannot be built/verified, the
+# system Latest is used so the install never breaks.
+"$LIB_DIR/manage.py" dropbear-version apply --no-restart \
+    || warn "$(msg dropbear_reapply_failed)"
 systemctl enable --now dropbear
 systemctl restart dropbear
 
@@ -3420,7 +3676,7 @@ systemctl restart dropbear
 # --- so the state file (which names the domain) already exists when the
 # --- certbot deploy hook first runs; every Xray inbound is plain
 # --- loopback or Shadowsocks, so none of them needs a certificate. ------
-log "$(msg installing_xray)"
+step "$(msg installing_xray)"
 XRAY_INSTALLER="$(mktemp)"
 if ! curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh -o "$XRAY_INSTALLER"; then
     rm -f "$XRAY_INSTALLER"
@@ -3583,13 +3839,20 @@ EOF
 }
 
 write_nginx_config() {
-    # nginx 1.28 (26.04) deprecates "listen ... http2" for "http2 on";
-    # 22.04/24.04 ship nginx too old to know the new directive.
+    # nginx 1.25.1+ deprecates "listen ... http2" for "http2 on";
+    # older nginx (Debian 10-12, Ubuntu 20.04-24.04) does not know the
+    # new directive. Keyed to the nginx version, not the distro.
     local grpc_listen='listen 2053 ssl http2;'
     local h2c_listen='listen 127.0.0.1:10008 http2 proxy_protocol;'
-    if [[ "$VERSION_ID" == "26.04" ]]; then
-        grpc_listen=$'listen 2053 ssl;\n    http2 on;'
-        h2c_listen=$'listen 127.0.0.1:10008 proxy_protocol;\n    http2 on;'
+    local nginx_version nginx_major nginx_minor nginx_patch
+    nginx_version="$(nginx -v 2>&1 | sed -nE 's#.*nginx/([0-9]+)\.([0-9]+)\.([0-9]+).*#\1 \2 \3#p')"
+    if [[ -n "$nginx_version" ]]; then
+        read -r nginx_major nginx_minor nginx_patch <<<"$nginx_version"
+        if (( nginx_major > 1 || nginx_minor > 25 \
+                || (nginx_minor == 25 && nginx_patch >= 1) )); then
+            grpc_listen=$'listen 2053 ssl;\n    http2 on;'
+            h2c_listen=$'listen 127.0.0.1:10008 proxy_protocol;\n    http2 on;'
+        fi
     fi
     mkdir -p /var/www/html
     if [[ ! -s /var/www/html/index.html ]]; then
@@ -3872,7 +4135,7 @@ systemctl daemon-reload
 # --- every later renewal work through the real front door, then the full
 # --- configuration. ECDSA P-384, and the result is checked before any
 # --- daemon is pointed at it. ---------------------------------------------
-log "$(msg starting_nginx_haproxy)"
+step "$(msg starting_nginx_haproxy)"
 write_nginx_config
 systemctl enable --now nginx
 systemctl reload nginx
@@ -3880,10 +4143,16 @@ write_haproxy_config http
 systemctl enable --now haproxy
 systemctl restart haproxy
 
-log "$(msg requesting_tls "$DOMAIN")"
+step "$(msg requesting_tls "$DOMAIN")"
 CERTBOT_ARGS=(certonly --webroot -w /var/www/html -d "$DOMAIN"
-              --non-interactive --agree-tos --keep-until-expiring
-              --key-type ecdsa --elliptic-curve secp384r1)
+              --non-interactive --agree-tos --keep-until-expiring)
+# --key-type arrived in certbot 1.10; Debian 10 (0.31) and Ubuntu
+# 20.04 (0.40) reject it, so there the certificate is RSA.
+if certbot --help all 2>/dev/null | grep -- '--key-type' >/dev/null; then
+    CERTBOT_ARGS+=(--key-type ecdsa --elliptic-curve secp384r1)
+else
+    warn "$(msg certbot_rsa)"
+fi
 if [[ -n "$EMAIL" ]]; then
     CERTBOT_ARGS+=(--email "$EMAIL")
 else
@@ -3920,7 +4189,7 @@ for tls_file in fullchain.pem privkey.pem haproxy.pem; do
 done
 openssl x509 -in "$TLS_DIR/fullchain.pem" -noout -subject -enddate
 
-log "$(msg switching_tls)"
+step "$(msg switching_tls)"
 write_nginx_config
 systemctl reload nginx
 write_haproxy_config full
@@ -3931,7 +4200,7 @@ systemctl reload haproxy
 # --- per-config template is not used, so exactly one thing owns these
 # --- ports and the manager knows its name. foreground=yes because the
 # --- unit is Type=simple. --------------------------------------------------
-log "$(msg configuring_stunnel)"
+step "$(msg configuring_stunnel)"
 systemctl disable stunnel4.service >/dev/null 2>&1 || true
 mkdir -p /etc/stunnel
 cat > /etc/stunnel/vps-autoscript.conf <<EOF
@@ -3957,8 +4226,8 @@ EOF
 cat > /etc/systemd/system/vps-autoscript-stunnel.service <<'EOF'
 [Unit]
 Description=SSH over SSL (vps-autoscript stunnel)
-After=network.target dropbear.service
-Wants=dropbear.service
+After=network.target dropbear.service openvpn-server@server-tcp.service
+Wants=dropbear.service openvpn-server@server-tcp.service
 
 [Service]
 Type=simple
@@ -4003,21 +4272,26 @@ EOF
 write_ws_unit ssh-ws SSH 10015 143 dropbear.service
 write_ws_unit ovpn-ws OpenVPN 10012 1194 openvpn-server@server-tcp.service
 
-# --- SSH payload proxy: every non-reserved payload HAProxy sees ------------
-# Loopback only, fixed upstream (Dropbear 143), DynamicUser like the
-# WebSocket proxies. It absorbs however many header blocks the app
-# sent, answers one 101 and bridges raw SSH; see ssh_payload_proxy.py.
+# --- Payload proxy: every non-reserved payload HAProxy sees ----------------
+# Loopback only, fixed upstreams (Dropbear 143, OpenVPN TCP 1194),
+# DynamicUser like the WebSocket proxies. It absorbs however many
+# header blocks the app sent, answers one 101 to waiting apps
+# (silent if the protocol already started), then routes by the
+# first protocol bytes: SSH banner to Dropbear, OpenVPN packet to
+# OpenVPN; see ssh_payload_proxy.py.
 cat > /etc/systemd/system/vps-autoscript-ssh-payload.service <<EOF
 [Unit]
-Description=Any-payload SSH injector proxy (vps-autoscript)
-After=network.target dropbear.service
-Wants=dropbear.service
+Description=Any-payload SSH/OpenVPN injector proxy (vps-autoscript)
+After=network.target dropbear.service openvpn-server@server-tcp.service
+Wants=dropbear.service openvpn-server@server-tcp.service
 
 [Service]
 Environment=PAYLOAD_LISTEN_HOST=127.0.0.1
 Environment=PAYLOAD_LISTEN_PORT=10016
 Environment=PAYLOAD_UPSTREAM_HOST=127.0.0.1
 Environment=PAYLOAD_UPSTREAM_PORT=143
+Environment=PAYLOAD_OPENVPN_HOST=127.0.0.1
+Environment=PAYLOAD_OPENVPN_PORT=1194
 ExecStart=/usr/bin/python3 $LIB_DIR/ssh_payload_proxy.py
 Restart=on-failure
 RestartSec=3
@@ -4041,7 +4315,7 @@ EOF
 # Loopback only: it is reachable through an authenticated SSH tunnel,
 # and it refuses private destinations so it cannot be used to poke at
 # services on this box.
-log "$(msg installing_udpgw)"
+step "$(msg installing_udpgw)"
 cat > "$LIB_DIR/udpgw.py" <<'PYEOF'
 #!/usr/bin/env python3
 """UDP gateway for vps-autoscript: UDP datagrams over one TCP stream.
@@ -4227,7 +4501,7 @@ WantedBy=multi-user.target
 EOF
 
 # --- OpenVPN: PKI generated locally, PAM username/password auth -----------
-log "$(msg setting_openvpn)"
+step "$(msg setting_openvpn)"
 if [[ ! -s "$STATE_DIR/pki/pki/ca.crt" || ! -s "$STATE_DIR/pki/pki/issued/server.crt" \
         || ! -s "$STATE_DIR/pki/pki/private/server.key" || ! -s "$STATE_DIR/pki/ta.key" ]]; then
     rm -rf "$STATE_DIR/pki"
@@ -4241,7 +4515,13 @@ if [[ ! -s "$STATE_DIR/pki/pki/ca.crt" || ! -s "$STATE_DIR/pki/pki/issued/server
         EASYRSA_REQ_CN="vps-autoscript" ./easyrsa build-ca nopass
         ./easyrsa build-server-full server nopass
     )
-    openvpn --genkey secret "$STATE_DIR/pki/ta.key"
+    # --genkey secret is OpenVPN 2.5+ syntax; 2.4 (Debian 10, Ubuntu
+    # 20.04) wants --genkey --secret.
+    if [[ "$(openvpn --version 2>/dev/null)" =~ OpenVPN\ 2\.[0-4]\. ]]; then
+        openvpn --genkey --secret "$STATE_DIR/pki/ta.key"
+    else
+        openvpn --genkey secret "$STATE_DIR/pki/ta.key"
+    fi
 fi
 install -m 644 "$STATE_DIR/pki/pki/ca.crt" /etc/openvpn/server/ca.crt
 install -m 644 "$STATE_DIR/pki/pki/issued/server.crt" /etc/openvpn/server/server.crt
@@ -4255,7 +4535,39 @@ PAM_PLUGIN="$(dpkg -L openvpn | grep 'openvpn-plugin-auth-pam.so$' | awk 'NR == 
 
 write_openvpn() {
     local proto="$1" subnet="$2" mgmt=10020
+    # data-ciphers is OpenVPN 2.5+; 2.4 calls the same list ncp-ciphers
+    # and refuses the unknown option.
+    local cipher_directive="data-ciphers"
+    if [[ "$(openvpn --version 2>/dev/null)" =~ OpenVPN\ 2\.[0-4]\. ]]; then
+        cipher_directive="ncp-ciphers"
+    fi
     [[ "$proto" == "udp" ]] && mgmt=10021
+    local gateway="${subnet%.0}.1"
+    # Explicit routes covering all IPv4 EXCEPT this server's own
+    # /32, instead of redirect-gateway + a net_gateway exclusion.
+    # Live 2026-12-17: HTTP Custom ignored the pushed exclusion
+    # (zero panel hits after two reconnects, push reply correct),
+    # and its core dropped inner packets to the server IP. An
+    # explicit included-route list needs no exclusion support:
+    # Android VpnService simply never routes the server IP into
+    # the tunnel, so panel traffic goes direct. Fall back to
+    # redirect-gateway only if the public IPv4 is unknown.
+    local route_pushes=""
+    if [[ "$SERVER_IPV4" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        local -a octets
+        IFS=. read -ra octets <<< "$SERVER_IPV4"
+        local ip_int=$(( (octets[0]<<24) | (octets[1]<<16) | (octets[2]<<8) | octets[3] ))
+        local prefix bit keep sibling mask
+        for ((prefix=1; prefix<=32; prefix++)); do
+            bit=$((1 << (32-prefix)))
+            keep=$(( prefix == 1 ? 0 : (0xFFFFFFFF << (33-prefix)) & 0xFFFFFFFF ))
+            sibling=$(( (ip_int & (keep | bit)) ^ bit ))
+            mask=$(( (0xFFFFFFFF << (32-prefix)) & 0xFFFFFFFF ))
+            route_pushes+="push \"route $((sibling>>24&255)).$((sibling>>16&255)).$((sibling>>8&255)).$((sibling&255)) $((mask>>24&255)).$((mask>>16&255)).$((mask>>8&255)).$((mask&255))\""$'\n'
+        done
+    else
+        route_pushes='push "redirect-gateway def1 bypass-dhcp"'$'\n'
+    fi
     cat > "/etc/openvpn/server/server-${proto}.conf" <<EOF
 port 1194
 proto ${proto}
@@ -4272,12 +4584,47 @@ plugin $PAM_PLUGIN login
 verify-client-cert none
 username-as-common-name
 duplicate-cn
-push "redirect-gateway def1 bypass-dhcp"
-push "dhcp-option DNS 1.1.1.1"
-push "dhcp-option DNS 8.8.8.8"
+$route_pushes# Panel/domain live on this same public IP, and injector client
+# cores silently drop inner packets addressed to their own server
+# IP. allow-recursive-routing fixes that only inside the imported
+# profile; pushed, it is rejected ("cannot be used in this context
+# ([PUSH-OPTIONS])", seen live in HTTP Custom), and mssfix pushed
+# is rejected the same way -- both stay profile-only. The pushed
+# fix is DNS: the tunnel gateway resolver (openvpn_dns.py) answers
+# the script domain with the gateway address, so the browser
+# connects inside the tunnel to a different IP and the panel
+# loads even when the app strips the profile line. It applies on
+# reconnect, no profile re-download needed.
+mssfix 1360
+# Push ONLY the gateway resolver. OpenVPN clients accept at most
+# 4 DNS servers total (profile + app defaults + pushed), and
+# HTTP Custom already adds its own: pushing gateway + 1.1.1.1 +
+# 8.8.8.8 overflowed the limit live ("maximum of 4 DNS servers")
+# and the gateway entry was rejected, so the panel domain still
+# resolved to the dropped public IP. The gateway resolver
+# forwards everything else upstream (1.1.1.1/8.8.8.8), so no
+# pushed fallback is needed and the one pushed slot is ours.
+push "dhcp-option DNS $gateway"
+# Belt and braces that does not depend on client DNS at all:
+# route this server's own public IP via the client's physical
+# gateway, so panel/domain traffic bypasses the tunnel and
+# connects direct (TLS still encrypted; the endpoint IP is
+# already visible to the carrier as the VPN server). Live
+# proof 2026-12-17: HTTP Custom + Chrome/Android DNS bypassed
+# the tunnel resolver entirely, the domain resolved to the
+# public IP inside the tunnel, and the client core dropped
+# those inner packets -- no panel hit ever reached the box.
+# A pushed route applies on reconnect with the existing
+# profile; the fresh profile carries the same line in case an
+# app ignores pushed routes. IPv6 needs no line: the tunnel
+# is IPv4-only, so AAAA traffic already goes direct.
+push "route $SERVER_IPV4 255.255.255.255 net_gateway"
 keepalive 10 60
-data-ciphers AES-256-GCM:AES-128-GCM
-auth SHA256
+$cipher_directive AES-256-GCM
+# fallback for old clients that only send cipher; no auth line:
+# AEAD ciphers authenticate themselves, and an auth digest here only
+# produced inconsistent auth/keysize/link-mtu warnings.
+cipher AES-256-GCM
 persist-key
 persist-tun
 status /var/log/openvpn-${proto}-status.log 1
@@ -4290,6 +4637,37 @@ EOF
 }
 write_openvpn tcp 10.8.0.0
 write_openvpn udp 10.9.0.0
+
+# Tunnel-gateway DNS (see the push comment above). Binds only
+# 10.8.0.1/10.9.0.1 and answers only tunnel clients; the public
+# UDP 53 multiplexer is a different address and process.
+cat > "$STATE_DIR/openvpn-dns.json" <<EOF
+{"domain": "$DOMAIN", "listeners": [{"address": "10.8.0.1", "network": "10.8.0.0/24"}, {"address": "10.9.0.1", "network": "10.9.0.0/24"}], "upstreams": ["1.1.1.1", "8.8.8.8"], "port": 53}
+EOF
+chmod 644 "$STATE_DIR/openvpn-dns.json"
+cat > /etc/systemd/system/vps-autoscript-openvpn-dns.service <<EOF
+[Unit]
+Description=DNS for OpenVPN clients on the tunnel gateways (vps-autoscript)
+After=network-online.target openvpn-server@server-tcp.service openvpn-server@server-udp.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 $LIB_DIR/openvpn_dns.py $STATE_DIR/openvpn-dns.json
+Restart=on-failure
+RestartSec=3
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+EOF
 
 # One generator, shared with account creation, writes client-tcp.ovpn,
 # client-udp.ovpn and the download index.html.
@@ -4316,6 +4694,15 @@ for net in 10.8.0.0/24 10.9.0.0/24 10.10.0.0/24; do
         || iptables -A FORWARD -s "$net" -j ACCEPT
     iptables -C FORWARD -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT >/dev/null 2>&1 \
         || iptables -A FORWARD -d "$net" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+    # Clamp inner TCP MSS to the tunnel path MTU both ways, plus
+    # locally generated replies to tunnel clients (hairpin panel
+    # traffic), so big TLS flights never stall on fragmentation.
+    for chain in FORWARD OUTPUT; do
+        iptables -t mangle -C "$chain" -d "$net" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu >/dev/null 2>&1 \
+            || iptables -t mangle -A "$chain" -d "$net" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+    done
+    iptables -t mangle -C FORWARD -s "$net" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu >/dev/null 2>&1 \
+        || iptables -t mangle -A FORWARD -s "$net" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
 done
 # Hysteria2 port hopping: UDP 20000-30000 addressed to this box lands
 # on the one daemon on 443, so a client can hop ports without the server
@@ -4355,8 +4742,16 @@ EOF
 # system account out. Private destinations are blocked before the pass
 # rule, so a SOCKS login cannot be turned into a route to the loopback
 # Xray API or the UDP gateway. No open proxy, ever.
-log "$(msg configuring_socks5)"
-cat > /etc/pam.d/danted <<'EOF'
+step "$(msg configuring_socks5)"
+if [[ -n "$DANTE_PKG" ]]; then
+# A rerun after an OS upgrade may find our own danted.service from a
+# distro without Dante; it would shadow the distro unit, so remove
+# exactly that file (identified by what it runs) and nothing else.
+if grep -qs 'socks5_proxy.py' /etc/systemd/system/danted.service; then
+    rm -f /etc/systemd/system/danted.service
+    systemctl daemon-reload
+fi
+cat > /etc/pam.d/danted <<'EOF' 
 auth required pam_succeed_if.so user ingroup vps-tunnel
 auth include common-auth
 account include common-account
@@ -4419,6 +4814,34 @@ ReadWritePaths=/var/log/vps-autoscript
 EOF2
 systemctl daemon-reload
 danted -V -f /etc/danted.conf
+else
+# No Dante in this distro (Debian 13 dropped it): the same port, the
+# same tunnel accounts, the same private-destination refusal and the
+# same log file, served by this script's own socks5_proxy.py under
+# the same unit name, so status, limits and verification do not care
+# which implementation is running.
+install -d -m 750 -o "$XRAY_USER" -g root /var/log/vps-autoscript
+touch /var/log/vps-autoscript/danted.log
+chown "$XRAY_USER":root /var/log/vps-autoscript/danted.log
+chmod 640 /var/log/vps-autoscript/danted.log
+cat > /etc/systemd/system/danted.service <<EOF
+[Unit]
+Description=Authenticated SOCKS5 on 1080 (vps-autoscript)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 $LIB_DIR/socks5_proxy.py 1080
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+fi
 
 # --- SlowDNS (iodine), legacy and off ---------------------------------------
 # UDP 53 belongs to the Hysteria2/DNSTT multiplexer below, and one port
@@ -4551,7 +4974,7 @@ chmod 755 "$LIB_DIR/slowdns-setup.sh"
 # it on later; the summary at the end prints the records it will need.
 # This section runs after TLS and the state file on purpose: the config
 # the menu renders names the certificate and the accounts.
-log "$(msg installing_hysteria "$HYSTERIA_VERSION")"
+step "$(msg installing_hysteria "$HYSTERIA_VERSION")"
 
 sha256_of() { sha256sum "$1" | awk '{print $1}'; }
 
@@ -4576,22 +4999,44 @@ chmod 755 "$LIB_DIR/hysteria"
 
 # DNSTT from source, and only when it is actually missing or the pin has
 # moved: git and a Go toolchain are a few hundred megabytes a 1 GB VPS
-# should not be given on every rerun for nothing. Ubuntu 22.04's default
-# golang is too old for DNSTT's go.mod (go 1.21); 22.04, 24.04 and
-# 26.04 all package golang-1.23 alongside it, so that is what is used
-# on any of them. Both binaries are built -- the client costs
-# one more small build and is what an admin tests the tunnel with.
+# should not be given on every rerun for nothing. Both binaries are
+# built -- the client costs one more small build and is what an admin
+# tests the tunnel with. Toolchain choice is at the build below.
 DNSTT_MARKER="$LIB_DIR/dnstt.version"
 if [[ -x "$LIB_DIR/dnstt-server" && -x "$LIB_DIR/dnstt-client" ]] \
         && [[ "$(cat "$DNSTT_MARKER" 2>/dev/null || true)" == "$DNSTT_TAG $DNSTT_COMMIT" ]]; then
     log "$(msg dnstt_built "$DNSTT_TAG")"
 else
     log "$(msg dnstt_building "$DNSTT_TAG")"
-    apt-get -o DPkg::Lock::Timeout=600 install -y git golang-1.23
-    GO_BIN="/usr/lib/go-1.23/bin/go"
-    [[ -x "$GO_BIN" ]] || die "$(msg go_missing "$GO_BIN")"
+    apt-get -o DPkg::Lock::Timeout=600 install -y git
     DNSTT_TMP="$(mktemp -d)"
     trap 'rm -rf "$DNSTT_TMP"' EXIT
+    # DNSTT's go.mod needs Go 1.21+. Use the distro package where one
+    # is new enough (golang-1.23 on Ubuntu 22.04+, 1.22 on Ubuntu
+    # 20.04, 1.24 on Debian 13); Debian 10/11/12 package nothing new
+    # enough, so there the official Go tarball is downloaded pinned
+    # by sha256 into the temp directory, used for this build only,
+    # and removed with it. GOTOOLCHAIN=local below still stops Go
+    # fetching a different toolchain than the one chosen here.
+    GO_BIN=""
+    for go_pkg in golang-1.24 golang-1.23 golang-1.22 golang-1.21; do
+        if apt-cache policy "$go_pkg" 2>/dev/null | grep 'Candidate: [0-9]' >/dev/null; then
+            apt-get -o DPkg::Lock::Timeout=600 install -y "$go_pkg"
+            GO_BIN="/usr/lib/go-${go_pkg#golang-}/bin/go"
+            break
+        fi
+    done
+    if [[ -z "$GO_BIN" ]]; then
+        if ! curl -fsSL --retry 3 "$GO_TARBALL_URL" -o "$DNSTT_TMP/go.tgz"; then
+            die "Go $GO_VERSION download failed: $GO_TARBALL_URL"
+        fi
+        if [[ "$(sha256_of "$DNSTT_TMP/go.tgz")" != "$GO_TARBALL_SHA256" ]]; then
+            die "Go $GO_VERSION tarball hash mismatch against the pinned sha256; refusing it"
+        fi
+        tar -xzf "$DNSTT_TMP/go.tgz" -C "$DNSTT_TMP"
+        GO_BIN="$DNSTT_TMP/go/bin/go"
+    fi
+    [[ -x "$GO_BIN" ]] || die "$(msg go_missing "$GO_BIN")"
     # Upstream is dumb HTTP git: no shallow clones. Full clone, then the tag.
     git clone --quiet "$DNSTT_REPO" "$DNSTT_TMP/src"
     git -C "$DNSTT_TMP/src" checkout --quiet "$DNSTT_TAG"
@@ -4636,7 +5081,7 @@ fi
 # download on the first test. A hash mismatch is refused either way --
 # never installed, and an unverified binary already sitting there is
 # removed rather than quietly trusted by that retry.
-log "$(msg installing_speedtest "$SPEEDTEST_VERSION")"
+step "$(msg installing_speedtest "$SPEEDTEST_VERSION")"
 if [[ -x "$LIB_DIR/speedtest" && "$(sha256_of "$LIB_DIR/speedtest")" == "$SPEEDTEST_BIN_SHA256" ]]; then
     log "$(msg speedtest_present "$SPEEDTEST_VERSION")"
 else
@@ -4824,7 +5269,7 @@ if systemctl is-active --quiet vps-autoscript-slowdns 2>/dev/null \
 fi
 
 # --- Timers and boot units (the cron jobs of other scripts, as systemd) ---
-log "$(msg installing_timers)"
+step "$(msg installing_timers)"
 cat > /etc/systemd/system/vps-autoscript-enforce.service <<EOF
 [Unit]
 Description=Enforce vps-autoscript quotas and IP limits
@@ -5008,12 +5453,19 @@ systemctl enable --now vps-autoscript-stunnel ssh-ws ovpn-ws \
     vps-autoscript-udpgw@7100 vps-autoscript-udpgw@7200 \
     vps-autoscript-udpgw@7300 vps-autoscript-nat \
     openvpn-server@server-tcp openvpn-server@server-udp \
+    vps-autoscript-openvpn-dns \
     vps-autoscript-tc vps-autoscript-enforce.timer \
     vps-autoscript-session-watch \
     vps-autoscript-prune.timer vps-autoscript-autobackup.timer
 # Restarted as well as enabled, for the same rerun reason as Hysteria2
 # below: enable --now leaves a running Python proxy on the old code.
 systemctl restart ssh-ws ovpn-ws vps-autoscript-ssh-payload vps-autoscript-session-watch
+# OpenVPN too: enable --now left the servers running the old
+# config since before the update, so pushed options (the
+# tunnel-gateway DNS for the panel) never reached clients. A restart
+# drops current OpenVPN sessions; they reconnect on new config.
+systemctl restart openvpn-server@server-tcp openvpn-server@server-udp
+systemctl restart vps-autoscript-openvpn-dns
 # The UDP gateway for the same old-code reason, and the tc oneshot
 # because RemainAfterExit means enable --now never reruns it -- without
 # this a rerun would keep the old qdisc until the next reboot. A failed
@@ -5082,25 +5534,53 @@ systemctl enable --now fail2ban
 systemctl restart fail2ban
 
 # --- Verify everything before claiming success ------------------------------
-log "$(msg verifying)"
+# Debian 13: polkit is pulled in during apt and dbus tries to start
+# it before the polkitd user exists, leaving one failed unit that
+# starts fine afterwards (seen on every Debian 13 fresh install).
+# Clear that specific stale failure; a real polkit problem still
+# shows because the restart would fail again.
+if systemctl is-failed --quiet polkit.service 2>/dev/null; then
+    systemctl reset-failed polkit.service 2>/dev/null || true
+    systemctl start polkit.service 2>/dev/null || true
+fi
+step "$(msg verifying)"
 FAILED=0
 check_cmd() {
     local what="$1"; shift
-    if "$@" >/dev/null 2>&1; then
+    local out
+    if out="$("$@" 2>&1)"; then
         printf '  ok      %s\n' "$what"
     else
         printf '  FAILED  %s\n' "$what"; FAILED=1
+        # The reason belongs in the log, not swallowed: a bare FAILED
+        # with no cause is undebuggable after the fact.
+        [[ -n "$out" ]] && printf '%s\n' "$out" | sed 's/^/          /'
     fi
+}
+# UFW status can transiently fail while fail2ban/UFW settle right
+# after enable (seen live on Ubuntu 20.04: verify failed once at
+# install, passed immediately after). Retry briefly before failing.
+ports_verify_retry() {
+    local i
+    for i in 1 2 3 4 5; do
+        "$LIB_DIR/manage.py" ports verify && return 0
+        sleep 2
+    done
+    return 1
 }
 # The saved policy itself, judged by the backend that applied it:
 # UFW active, incoming per ports.json, outgoing allow, IPv6 on,
 # forwarding ACCEPT. A closed box verifying as open, or the other
 # way round, is a failed install, not a shrug.
-check_cmd "$(msg ufw_ports_setting)" "$LIB_DIR/manage.py" ports verify
+check_cmd "$(msg ufw_ports_setting)" ports_verify_retry
 check_cmd "$(msg config_label haproxy)" haproxy -c -f /etc/haproxy/haproxy.cfg
 check_cmd "$(msg config_label nginx)" nginx -t
 check_cmd "$(msg config_label sshd)" sshd -t
-check_cmd "$(msg config_label danted)" danted -V -f /etc/danted.conf
+if [[ -n "$DANTE_PKG" ]]; then
+    check_cmd "$(msg config_label danted)" danted -V -f /etc/danted.conf
+else
+    check_cmd "$(msg config_label danted)" python3 -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' "$LIB_DIR/socks5_proxy.py"
+fi
 if [[ -s /usr/local/etc/xray/config.json ]]; then
     check_cmd "$(msg config_label xray)" /usr/local/bin/xray run -test -config /usr/local/etc/xray/config.json
 else
@@ -5137,6 +5617,7 @@ for svc in dropbear haproxy nginx xray ssh-ws ovpn-ws \
            vps-autoscript-udpgw@7200 vps-autoscript-udpgw@7300 \
            vps-autoscript-nat vps-autoscript-tc \
            openvpn-server@server-tcp openvpn-server@server-udp \
+           vps-autoscript-openvpn-dns \
            danted vnstat fail2ban chrony haveged cron \
            vps-autoscript-hysteria vps-autoscript-udp53 \
            vps-autoscript-enforce.timer vps-autoscript-session-watch \
@@ -5172,7 +5653,7 @@ for port in "${PUBLIC_UDP[@]}"; do
     # would make a bare port check pass with the multiplexer dead.
     [[ "$port" == "53" ]] || check_port udp "$port"
 done
-if ss -uln | awk '{print $4}' | grep -qFx "$MUX_IPV4:53"; then
+if ss -uln | awk '{print $4}' | grep -Fx "$MUX_IPV4:53" >/dev/null; then
     printf '  ok      %s\n' "$(msg mux_listening "$MUX_IPV4")"
 else
     printf '  FAILED  %s\n' "$(msg mux_not_listening "$MUX_IPV4")"
@@ -5260,7 +5741,7 @@ else
     PANEL_SUMMARY="$(msg panel_summary_awaiting "$DOMAIN" "$PANEL_PORT")"
 fi
 
-log "$(msg install_complete)"
+step "$(msg install_complete)"
 if [[ -s "$STATE_DIR/dnstt.env" ]]; then
     DNSTT_SUMMARY="$(msg dnstt_summary_configured)"
 else

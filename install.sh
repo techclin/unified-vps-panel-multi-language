@@ -71,14 +71,14 @@ set -Eeuo pipefail
 # panels read it back from the marker written after verification and
 # from versions.json; they never carry a copy of their own.
 SCRIPT_EDITION="unified-vps-panel-multi-language"
-SCRIPT_VERSION="1.0.6"
+SCRIPT_VERSION="1.0.7"
 
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
 # ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py,
 # web_panel.py, socks5_proxy.py or openvpn_dns.py changes.
-MANAGE_SHA256="aea47a357530ebadc88a9ae2dbb97cbd28ea1c506e9b05ce94ef1f6ddea043a0"
+MANAGE_SHA256="94f9ea025095cd0cb46d7a7aa1a5d22b871813b0f1821acf33808277e342d0f5"
 I18N_SHA256="18f49ffd507f461b325ee31be102d3edac9e10995d3e05cfc31bb5b311e1e502"
 WS_SHA256="6cc655106eb292e8b0da00cbe2f38b770f16bd80c10bc675a6562db5a3d0714a"
 TELEGRAM_SHA256="009d2c007a7bb51173d8259a8a4e5423ea00e1ed456dc46692aef62bf5226b1c"

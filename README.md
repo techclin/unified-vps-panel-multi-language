@@ -26,6 +26,15 @@ An app that listens publicly is on the internet while its port is
 open, so give it a strong password. Internal services stay on
 loopback.
 
+## Screenshots
+
+Web panel login and dashboard, terminal menu, and Telegram panel
+(domain and IP blurred):
+
+| Web login | Web dashboard | Terminal menu | Telegram panel |
+|---|---|---|---|
+| ![Web panel login](docs/images/web-login.svg) | ![Web panel dashboard](docs/images/web-dashboard.svg) | ![Terminal menu](docs/images/terminal-menu.svg) | ![Telegram panel](docs/images/telegram-panel.svg) |
+
 ## Languages
 
 The installer asks for the language **first**, as a numbered list. Type the

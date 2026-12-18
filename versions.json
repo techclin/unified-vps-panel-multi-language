@@ -56,6 +56,13 @@
       "installer_sha256": "0ab1881b4c820aa56cae9e4cd47a2f13323bc3aa951e8f2df33cc923ebe13e21",
       "released": "2026-12-18",
       "state_version": 2
+    },
+    {
+      "version": "1.0.8",
+      "commit": "c4f08dbce3f19ee72d953eadf284322962c8de21",
+      "installer_sha256": "19b9ad9778b617761d9dbeded863dbd3f58bb9f6f0125cd26300a6fa07392557",
+      "released": "2026-12-18",
+      "state_version": 2
     }
   ]
 }

@@ -28,12 +28,13 @@ loopback.
 
 ## Screenshots
 
-Web panel login and dashboard, terminal menu, and Telegram panel
+Web panel login and dashboard, terminal menu, Telegram panel, and
+the 14-language menu
 (domain and IP blurred):
 
-| Web login | Web dashboard | Terminal menu | Telegram panel |
-|---|---|---|---|
-| ![Web panel login](docs/images/web-login.svg) | ![Web panel dashboard](docs/images/web-dashboard.svg) | ![Terminal menu](docs/images/terminal-menu.svg) | ![Telegram panel](docs/images/telegram-panel.svg) |
+| Web login | Web dashboard | Terminal menu | Telegram panel | Language menu |
+|---|---|---|---|---|
+| ![Web panel login](docs/images/web-login.svg) | ![Web panel dashboard](docs/images/web-dashboard.svg) | ![Terminal menu](docs/images/terminal-menu.svg) | ![Telegram panel](docs/images/telegram-panel.svg) | ![Language menu](docs/images/language-menu.svg) |
 
 ## Languages
 

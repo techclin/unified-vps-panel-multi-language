@@ -71,14 +71,14 @@ set -Eeuo pipefail
 # panels read it back from the marker written after verification and
 # from versions.json; they never carry a copy of their own.
 SCRIPT_EDITION="unified-vps-panel-multi-language"
-SCRIPT_VERSION="1.0.5"
+SCRIPT_VERSION="1.0.6"
 
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
 # ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py,
 # web_panel.py, socks5_proxy.py or openvpn_dns.py changes.
-MANAGE_SHA256="4fc498d8ed7771931d967bc5c7dfde281fc2b1c4bf1429126a8e2b6c502cc158"
+MANAGE_SHA256="aea47a357530ebadc88a9ae2dbb97cbd28ea1c506e9b05ce94ef1f6ddea043a0"
 I18N_SHA256="18f49ffd507f461b325ee31be102d3edac9e10995d3e05cfc31bb5b311e1e502"
 WS_SHA256="6cc655106eb292e8b0da00cbe2f38b770f16bd80c10bc675a6562db5a3d0714a"
 TELEGRAM_SHA256="009d2c007a7bb51173d8259a8a4e5423ea00e1ed456dc46692aef62bf5226b1c"
@@ -211,6 +211,7 @@ MSG_en[language_label]='Language: %s'
 MSG_en[unsupported_os]='unsupported OS: %s. This supports Ubuntu 20.04, 22.04, 24.04 and 26.04 and Debian 10, 11, 12 and 13 only; refusing cleanly instead of half-installing.'
 MSG_en[eol_os]='%s is end-of-life or near it: it no longer gets regular security updates. The install works, but a newer OS is the safer home for a tunnel server.'
 MSG_en[archived_sources]='%s is archived: %s now points at archive.debian.org (original kept as %s)'
+MSG_en[archived_sources_added]='%s is archived: added missing archive.debian.org suites in %s (provider mirror kept; any previous file kept as %s)'
 MSG_en[dropbear_no_ed25519]='this Dropbear is too old for ed25519 host keys; rsa/ecdsa only'
 MSG_en[dropbear_key_failed]='could not generate the Dropbear %s host key'
 MSG_en[certbot_rsa]='this certbot is too old for ECDSA certificates; issuing RSA instead (same TLS, a slightly bigger handshake)'
@@ -566,6 +567,7 @@ MSG_es[unsupported_arch]='arquitectura no compatible: %s. Esto solo es compatibl
 MSG_es[unsupported_os]='SO no compatible: %s. Esto solo es compatible con Ubuntu 20.04, 22.04, 24.04 y 26.04 y Debian 10, 11, 12 y 13; se rechaza limpiamente en lugar de instalar a medias.'
 MSG_es[eol_os]='%s está al final de su vida útil o cerca: ya no recibe actualizaciones de seguridad regulares. La instalación funciona, pero un SO más nuevo es más seguro para un servidor túnel.'
 MSG_es[archived_sources]='%s está archivado: %s ahora apunta a archive.debian.org (original guardado como %s)'
+MSG_es[archived_sources_added]='%s está archivado: se añadieron las suites faltantes de archive.debian.org en %s (se mantiene el espejo del proveedor; cualquier archivo anterior se guarda como %s)'
 MSG_es[dropbear_no_ed25519]='este Dropbear es demasiado antiguo para claves de host ed25519; solo rsa/ecdsa'
 MSG_es[dropbear_key_failed]='no se pudo generar la clave de host Dropbear %s'
 MSG_es[certbot_rsa]='este certbot es demasiado antiguo para certificados ECDSA; se emite RSA en su lugar (el mismo TLS, un handshake un poco mayor)'
@@ -592,6 +594,7 @@ MSG_id[language_label]='Bahasa: %s'
 MSG_id[unsupported_os]='OS tidak didukung: %s. Ini hanya mendukung Ubuntu 20.04, 22.04, 24.04, dan 26.04 dan Debian 10, 11, 12, dan 13; menolak dengan bersih daripada menginstal separuh.'
 MSG_id[eol_os]='%s sudah atau hampir akhir masa pakainya: tidak lagi menerima pembaruan keamanan reguler. Instalasi tetap berjalan, tetapi OS yang lebih baru lebih aman untuk server tunnel.'
 MSG_id[archived_sources]='%s telah diarsipkan: %s sekarang menunjuk ke archive.debian.org (asli disimpan sebagai %s)'
+MSG_id[archived_sources_added]='%s telah diarsipkan: suite archive.debian.org yang hilang ditambahkan di %s (mirror penyedia dipertahankan; file sebelumnya disimpan sebagai %s)'
 MSG_id[dropbear_no_ed25519]='Dropbear ini terlalu lama untuk kunci host ed25519; hanya rsa/ecdsa'
 MSG_id[dropbear_key_failed]='tidak dapat membuat kunci host Dropbear %s'
 MSG_id[certbot_rsa]='certbot ini terlalu lama untuk sertifikat ECDSA; menerbitkan RSA sebagai gantinya (TLS yang sama, handshake sedikit lebih besar)'
@@ -782,6 +785,7 @@ MSG_ms[language_label]='Bahasa: %s'
 MSG_ms[unsupported_os]='OS tidak disokong: %s. Ini menyokong Ubuntu 20.04, 22.04, 24.04 dan 26.04 dan Debian 10, 11, 12 dan 13 sahaja; enggan dengan bersih daripada memasang separuh.'
 MSG_ms[eol_os]='%s telah atau hampir tamat hayatnya: ia tidak lagi menerima kemas kini keselamatan berkala. Pemasangan tetap berfungsi, tetapi OS yang lebih baharu lebih selamat untuk pelayan terowong.'
 MSG_ms[archived_sources]='%s telah diarkibkan: %s kini menunjuk ke archive.debian.org (asal disimpan sebagai %s)'
+MSG_ms[archived_sources_added]='%s telah diarkibkan: suite archive.debian.org yang tiada ditambah dalam %s (cermin pembekal dikekalkan; fail sebelumnya disimpan sebagai %s)'
 MSG_ms[dropbear_no_ed25519]='Dropbear ini terlalu lama untuk kunci hos ed25519; rsa/ecdsa sahaja'
 MSG_ms[dropbear_key_failed]='tidak dapat menjana kunci hos Dropbear %s'
 MSG_ms[certbot_rsa]='certbot ini terlalu lama untuk sijil ECDSA; mengeluarkan RSA sebaliknya (TLS yang sama, jabat tangan sedikit lebih besar)'
@@ -972,6 +976,7 @@ MSG_fr[language_label]='Langue : %s'
 MSG_fr[unsupported_os]='OS non pris en charge : %s. Ceci prend en charge Ubuntu 20.04, 22.04, 24.04 et 26.04 et Debian 10, 11, 12 et 13 uniquement ; refus propre plutôt qu'\''une demi-installation.'
 MSG_fr[eol_os]='%s est en fin de vie ou presque : il ne reçoit plus de mises à jour de sécurité régulières. L'\''installation fonctionne, mais un OS plus récent est plus sûr pour un serveur tunnel.'
 MSG_fr[archived_sources]='%s est archivé : %s pointe maintenant vers archive.debian.org (original conservé sous %s)'
+MSG_fr[archived_sources_added]='%s est archivé : suites archive.debian.org manquantes ajoutées dans %s (miroir du fournisseur conservé ; tout fichier précédent conservé sous %s)'
 MSG_fr[dropbear_no_ed25519]='ce Dropbear est trop ancien pour les clés d'\''hôte ed25519 ; rsa/ecdsa seulement'
 MSG_fr[dropbear_key_failed]='impossible de générer la clé d'\''hôte Dropbear %s'
 MSG_fr[certbot_rsa]='ce certbot est trop ancien pour les certificats ECDSA ; émission RSA à la place (même TLS, handshake un peu plus gros)'
@@ -1162,6 +1167,7 @@ MSG_pt_BR[language_label]='Idioma: %s'
 MSG_pt_BR[unsupported_os]='SO não suportado: %s. Isto suporta apenas Ubuntu 20.04, 22.04, 24.04 e 26.04 e Debian 10, 11, 12 e 13; recusando de forma limpa em vez de instalar pela metade.'
 MSG_pt_BR[eol_os]='%s está no fim da vida útil ou perto disso: não recebe mais atualizações regulares de segurança. A instalação funciona, mas um SO mais novo é mais seguro para um servidor de túnel.'
 MSG_pt_BR[archived_sources]='%s está arquivado: %s agora aponta para archive.debian.org (original mantido como %s)'
+MSG_pt_BR[archived_sources_added]='%s está arquivado: suítes ausentes do archive.debian.org adicionadas em %s (espelho do provedor mantido; qualquer arquivo anterior guardado como %s)'
 MSG_pt_BR[dropbear_no_ed25519]='este Dropbear é antigo demais para chaves de host ed25519; apenas rsa/ecdsa'
 MSG_pt_BR[dropbear_key_failed]='não foi possível gerar a chave de host Dropbear %s'
 MSG_pt_BR[certbot_rsa]='este certbot é antigo demais para certificados ECDSA; emitindo RSA em vez disso (mesmo TLS, handshake um pouco maior)'
@@ -1352,6 +1358,7 @@ MSG_ru[language_label]='Язык: %s'
 MSG_ru[unsupported_os]='неподдерживаемая ОС: %s. Поддерживаются только Ubuntu 20.04, 22.04, 24.04 и 26.04 и Debian 10, 11, 12 и 13; чистый отказ вместо полуустановки.'
 MSG_ru[eol_os]='%s достиг конца срока поддержки или близок к нему: регулярных обновлений безопасности больше нет. Установка работает, но более новая ОС безопаснее для туннельного сервера.'
 MSG_ru[archived_sources]='%s архивирован: %s теперь указывает на archive.debian.org (оригинал сохранён как %s)'
+MSG_ru[archived_sources_added]='%s архивирован: недостающие наборы archive.debian.org добавлены в %s (зеркало провайдера сохранено; прежний файл сохранён как %s)'
 MSG_ru[dropbear_no_ed25519]='этот Dropbear слишком стар для хост-ключей ed25519; только rsa/ecdsa'
 MSG_ru[dropbear_key_failed]='не удалось создать хост-ключ Dropbear %s'
 MSG_ru[certbot_rsa]='этот certbot слишком стар для сертификатов ECDSA; выпускается RSA (тот же TLS, чуть больший handshake)'
@@ -1542,6 +1549,7 @@ MSG_ar[language_label]='اللغة: %s'
 MSG_ar[unsupported_os]='نظام غير مدعوم: %s. هذا يدعم Ubuntu 20.04 و22.04 و24.04 و26.04 وDebian 10 و11 و12 و13 فقط؛ الرفض بنظافة بدل التثبيت النصفي.'
 MSG_ar[eol_os]='%s وصل إلى نهاية عمره أو اقترب منها: لم يعد يتلقى تحديثات أمان منتظمة. التثبيت يعمل، لكن نظامًا أحدث أكثر أمانًا لخادم النفق.'
 MSG_ar[archived_sources]='%s مؤرشف: %s يشير الآن إلى archive.debian.org (الأصل محفوظ باسم %s)'
+MSG_ar[archived_sources_added]='%s مؤرشف: أُضيفت مجموعات archive.debian.org المفقودة في %s (تم الاحتفاظ بمرآة المزود؛ وحُفظ أي ملف سابق باسم %s)'
 MSG_ar[dropbear_no_ed25519]='هذا Dropbear قديم جدًا لمفاتيح مضيف ed25519؛ rsa/ecdsa فقط'
 MSG_ar[dropbear_key_failed]='تعذر إنشاء مفتاح مضيف Dropbear %s'
 MSG_ar[certbot_rsa]='هذا certbot قديم جدًا لشهادات ECDSA؛ سيتم إصدار RSA بدلاً من ذلك (نفس TLS، مصافحة أكبر قليلاً)'
@@ -1732,6 +1740,7 @@ MSG_tr[language_label]='Dil: %s'
 MSG_tr[unsupported_os]='desteklenmeyen işletim sistemi: %s. Bu yalnızca Ubuntu 20.04, 22.04, 24.04 ve 26.04 ve Debian 10, 11, 12 ve 13 destekler; yarı kurulum yapmak yerine temiz şekilde reddediliyor.'
 MSG_tr[eol_os]='%s kullanım ömrünün sonunda veya yakınında: artık düzenli güvenlik güncellemesi almıyor. Kurulum çalışır, ancak daha yeni bir işletim sistemi tünel sunucusu için daha güvenlidir.'
 MSG_tr[archived_sources]='%s arşivlendi: %s artık archive.debian.org adresini gösteriyor (orijinal %s olarak saklandı)'
+MSG_tr[archived_sources_added]='%s arşivlendi: eksik archive.debian.org paketleri %s dosyasına eklendi (sağlayıcı aynası korundu; önceki dosya %s olarak saklandı)'
 MSG_tr[dropbear_no_ed25519]='bu Dropbear ed25519 ana bilgisayar anahtarları için çok eski; yalnızca rsa/ecdsa'
 MSG_tr[dropbear_key_failed]='Dropbear %s ana bilgisayar anahtarı oluşturulamadı'
 MSG_tr[certbot_rsa]='bu certbot ECDSA sertifikaları için çok eski; onun yerine RSA veriliyor (aynı TLS, biraz daha büyük el sıkışma)'
@@ -1922,6 +1931,7 @@ MSG_ur[language_label]='زبان: %s'
 MSG_ur[unsupported_os]='غیر معاون OS: %s۔ یہ صرف Ubuntu 20.04، 22.04، 24.04 اور 26.04 اور Debian 10، 11، 12 اور 13 کی حمایت کرتا ہے؛ آدھا انسٹال کرنے کے بجائے صاف انکار کیا جا رہا ہے۔'
 MSG_ur[eol_os]='%s اپنی عمر کے اختتام پر یا اس کے قریب ہے: اسے اب باقاعدہ سیکیورٹی اپڈیٹس نہیں ملتیں۔ انسٹال کام کرتا ہے، لیکن نیا OS ٹنل سرور کے لیے زیادہ محفوظ ہے۔'
 MSG_ur[archived_sources]='%s آرکائیو ہو چکا ہے: %s اب archive.debian.org کی طرف اشارہ کرتا ہے (اصل %s کے طور پر محفوظ ہے)'
+MSG_ur[archived_sources_added]='%s آرکائیو ہو چکا ہے: archive.debian.org کے غائب سوئٹس %s میں شامل کر دیے گئے (فراہم کنندہ کا مرر برقرار؛ پچھلی فائل %s کے طور پر محفوظ)'
 MSG_ur[dropbear_no_ed25519]='یہ Dropbear ed25519 ہوسٹ کیز کے لیے بہت پرانا ہے؛ صرف rsa/ecdsa'
 MSG_ur[dropbear_key_failed]='Dropbear %s ہوسٹ کی نہیں بن سکی'
 MSG_ur[certbot_rsa]='یہ certbot ECDSA سرٹیفکیٹس کے لیے بہت پرانا ہے؛ اس کے بجائے RSA جاری کیا جا رہا ہے (وہی TLS، تھوڑا بڑا ہینڈ شیک)'
@@ -2112,6 +2122,7 @@ MSG_hi[language_label]='भाषा: %s'
 MSG_hi[unsupported_os]='असमर्थित OS: %s। यह केवल Ubuntu 20.04, 22.04, 24.04 और 26.04 और Debian 10, 11, 12 और 13 का समर्थन करता है; आधा इंस्टॉल करने के बजाय साफ़ इनकार किया जा रहा है।'
 MSG_hi[eol_os]='%s अपने जीवन के अंत पर या उसके करीब है: इसे अब नियमित सुरक्षा अपडेट नहीं मिलते। इंस्टॉल काम करता है, लेकिन नया OS टनल सर्वर के लिए अधिक सुरक्षित है।'
 MSG_hi[archived_sources]='%s संग्रहीत है: %s अब archive.debian.org की ओर इशारा करता है (मूल %s के रूप में रखा गया है)'
+MSG_hi[archived_sources_added]='%s संग्रहीत है: archive.debian.org के छूटे हुए सूट %s में जोड़े गए (प्रदाता मिरर रखा गया; पिछली फ़ाइल %s के रूप में रखी गई)'
 MSG_hi[dropbear_no_ed25519]='यह Dropbear ed25519 होस्ट कुंजियों के लिए बहुत पुराना है; केवल rsa/ecdsa'
 MSG_hi[dropbear_key_failed]='Dropbear %s होस्ट कुंजी नहीं बन सकी'
 MSG_hi[certbot_rsa]='यह certbot ECDSA प्रमाणपत्रों के लिए बहुत पुराना है; इसके बजाय RSA जारी किया जा रहा है (वही TLS, थोड़ा बड़ा हैंडशेक)'
@@ -2302,6 +2313,7 @@ MSG_zh_CN[language_label]='语言：%s'
 MSG_zh_CN[unsupported_os]='不支持的操作系统：%s。仅支持 Ubuntu 20.04、22.04、24.04 和 26.04 以及 Debian 10、11、12 和 13；干净地拒绝，而不是安装一半。'
 MSG_zh_CN[eol_os]='%s 已达到或接近生命周期结束：它不再获得定期安全更新。安装可以完成，但较新的操作系统对隧道服务器更安全。'
 MSG_zh_CN[archived_sources]='%s 已归档：%s 现在指向 archive.debian.org（原件保留为 %s）'
+MSG_zh_CN[archived_sources_added]='%s 已归档：已在 %s 中添加缺失的 archive.debian.org 套件（保留服务商镜像；原文件保留为 %s）'
 MSG_zh_CN[dropbear_no_ed25519]='此 Dropbear 太旧，不支持 ed25519 主机密钥；仅 rsa/ecdsa'
 MSG_zh_CN[dropbear_key_failed]='无法生成 Dropbear %s 主机密钥'
 MSG_zh_CN[certbot_rsa]='此 certbot 太旧，不支持 ECDSA 证书；改发 RSA（相同的 TLS，握手稍大）'
@@ -2492,6 +2504,7 @@ MSG_ko[language_label]='언어: %s'
 MSG_ko[unsupported_os]='지원되지 않는 OS: %s. Ubuntu 20.04, 22.04, 24.04, 26.04 및 Debian 10, 11, 12, 13만 지원합니다. 절반만 설치하지 않고 깨끗하게 거부합니다.'
 MSG_ko[eol_os]='%s은(는) 지원 종료 상태이거나 그에 가깝습니다. 더 이상 정기 보안 업데이트를 받지 못합니다. 설치는 되지만, 터널 서버에는 더 새로운 OS가 더 안전합니다.'
 MSG_ko[archived_sources]='%s은(는) 아카이브되었습니다. %s이(가) 이제 archive.debian.org를 가리킵니다(원본은 %s로 보관됨)'
+MSG_ko[archived_sources_added]='%s은(는) 아카이브되었습니다. 누락된 archive.debian.org 스위트를 %s에 추가했습니다(제공업체 미러 유지; 이전 파일은 %s로 보관)'
 MSG_ko[dropbear_no_ed25519]='이 Dropbear는 ed25519 호스트 키를 지원하기에는 너무 오래되었습니다. rsa/ecdsa만 사용합니다'
 MSG_ko[dropbear_key_failed]='Dropbear %s 호스트 키를 생성할 수 없습니다'
 MSG_ko[certbot_rsa]='이 certbot은 ECDSA 인증서를 지원하기에는 너무 오래되었습니다. 대신 RSA를 발급합니다(같은 TLS, 약간 더 큰 핸드셰이크)'
@@ -2682,6 +2695,7 @@ MSG_ja[language_label]='言語: %s'
 MSG_ja[unsupported_os]='サポートされていないOS: %s。Ubuntu 20.04、22.04、24.04、26.04とDebian 10、11、12、13のみをサポートします。中途半端にインストールせず、きれいに拒否します。'
 MSG_ja[eol_os]='%s はサポート終了か、その近くです。通常のセキュリティ更新はもう受けられません。インストールはできますが、トンネルサーバーには新しいOSの方が安全です。'
 MSG_ja[archived_sources]='%s はアーカイブされています。%s は archive.debian.org を指すようになりました（元のファイルは %s として保持）'
+MSG_ja[archived_sources_added]='%s はアーカイブされています。不足している archive.debian.org スイートを %s に追加しました（プロバイダーのミラーは維持；以前のファイルは %s として保持）'
 MSG_ja[dropbear_no_ed25519]='このDropbearは古すぎてed25519ホストキーをサポートしません。rsa/ecdsaのみです'
 MSG_ja[dropbear_key_failed]='Dropbear %s ホストキーを生成できませんでした'
 MSG_ja[certbot_rsa]='このcertbotは古すぎてECDSA証明書に対応していません。代わりにRSAを発行します（同じTLS、ハンドシェイクが少し大きくなります）'
@@ -3153,12 +3167,21 @@ log "$(msg domain_label "$DOMAIN")"
 # below is written; see the Match note there.
 export DEBIAN_FRONTEND=noninteractive
 export NEEDRESTART_MODE=l
-# Debian 10 and 11 are archived: their suites left deb.debian.org
-# (11's security pool 404s there now), so a stock image's sources
-# cannot install current packages. Point Debian hosts at
-# archive.debian.org, once, with the original kept beside each file
-# -- said out loud, never a silent rewrite. Newer releases still
-# live on the normal mirrors and are not touched.
+# Debian 10 and 11 are archived: their suites left deb.debian.org,
+# so a stock image's sources cannot install current packages. Point
+# Debian hosts at archive.debian.org, once, with the original kept
+# beside each file -- said out loud, never a silent rewrite. That
+# alone is not enough: a provider mirror is the trap (Linode ships
+# mirrors.linode.com bullseye + bullseye-updates with the security
+# suite commented out), rewriting *.debian.org hosts never touches
+# it, and libc6-dev then lags the installed libc6
+# (2.31-13+deb11u11 vs u14), so build-essential is uninstallable and
+# the Dropbear 2019.78 default build falls back to the distro
+# version. So also add any archive suite still missing -- main,
+# updates and security -- in our own sources file, whatever mirror
+# the provider shipped; provider sources are kept and any previous
+# file of ours is backed up. Newer releases still live on the
+# normal mirrors and are not touched.
 if [[ "$OS_ID:$OS_VERSION" == "debian:10" || "$OS_ID:$OS_VERSION" == "debian:11" ]]; then
     for src in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
         [[ -f "$src" ]] || continue
@@ -3168,6 +3191,62 @@ if [[ "$OS_ID:$OS_VERSION" == "debian:10" || "$OS_ID:$OS_VERSION" == "debian:11"
             warn "$(msg archived_sources "$PRETTY_NAME" "$src" "$src.vps-autoscript.bak")"
         fi
     done
+    case "$OS_VERSION" in
+        10) ARCHIVE_CODENAME="buster"
+            ARCHIVE_SECURITY_SUITE="buster/updates" ;;
+        11) ARCHIVE_CODENAME="bullseye"
+            ARCHIVE_SECURITY_SUITE="bullseye-security" ;;
+    esac
+    ARCHIVE_LIST="/etc/apt/sources.list.d/vps-autoscript-archive.list"
+    ARCHIVE_SUITES=("$ARCHIVE_CODENAME" "$ARCHIVE_CODENAME-updates"
+                    "$ARCHIVE_SECURITY_SUITE")
+    ARCHIVE_LINES=(
+        "deb [check-valid-until=no] http://archive.debian.org/debian $ARCHIVE_CODENAME main contrib non-free"
+        "deb [check-valid-until=no] http://archive.debian.org/debian $ARCHIVE_CODENAME-updates main contrib non-free"
+        "deb [check-valid-until=no] http://archive.debian.org/debian-security $ARCHIVE_SECURITY_SUITE main contrib non-free"
+    )
+    ARCHIVE_MISSING=()
+    for i in 0 1 2; do
+        suite="${ARCHIVE_SUITES[$i]}"
+        found=0
+        for src in /etc/apt/sources.list \
+                /etc/apt/sources.list.d/*.list \
+                /etc/apt/sources.list.d/*.sources; do
+            [[ -f "$src" && "$src" != "$ARCHIVE_LIST" ]] || continue
+            # Whole-file check (deb822 puts URIs and Suites on
+            # separate lines); commented lines never count -- a
+            # commented security suite is exactly the Linode trap.
+            if awk -v suite="$suite" '
+                    !/^[[:space:]]*#/ {
+                        if ($0 ~ /archive\.debian\.org/) host = 1
+                        for (j = 1; j <= NF; j++) {
+                            word = $j; sub(/:$/, "", word)
+                            if (word == suite) found = 1
+                        }
+                    }
+                    END { exit !(host && found) }' "$src"; then
+                found=1
+                break
+            fi
+        done
+        [[ $found -eq 1 ]] || ARCHIVE_MISSING+=("${ARCHIVE_LINES[$i]}")
+    done
+    if [[ ${#ARCHIVE_MISSING[@]} -gt 0 ]]; then
+        ARCHIVE_CONTENT="# Added by vps-autoscript: Debian $OS_VERSION is archived, and the
+# provider sources were missing archive.debian.org suites (without the
+# security suite, libc6-dev lags the installed libc6 and build tools
+# cannot install). Provider sources are kept; delete this file to undo.
+$(printf '%s\n' "${ARCHIVE_MISSING[@]}")"
+        if [[ ! -f "$ARCHIVE_LIST" ]] \
+                || [[ "$(cat "$ARCHIVE_LIST")" != "$ARCHIVE_CONTENT" ]]; then
+            if [[ -f "$ARCHIVE_LIST" \
+                    && ! -e "$ARCHIVE_LIST.vps-autoscript.bak" ]]; then
+                cp "$ARCHIVE_LIST" "$ARCHIVE_LIST.vps-autoscript.bak"
+            fi
+            printf '%s\n' "$ARCHIVE_CONTENT" > "$ARCHIVE_LIST"
+            warn "$(msg archived_sources_added "$PRETTY_NAME" "$ARCHIVE_LIST" "$ARCHIVE_LIST.vps-autoscript.bak")"
+        fi
+    fi
 fi
 step "$(msg installing_packages)"
 apt-get -o DPkg::Lock::Timeout=600 update -y

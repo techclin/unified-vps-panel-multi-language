@@ -437,7 +437,7 @@ class InstallerMarker(Base):
 
     def test_version_only_in_installer_and_after_verification(self):
         text, _block = self.snippet()
-        self.assertIn('\nSCRIPT_VERSION="1.0.5"\n', text)
+        self.assertIn('\nSCRIPT_VERSION="1.0.6"\n', text)
         self.assertIn(f'\nSCRIPT_EDITION="{manage.EDITION}"\n', text)
         for name in ("manage.py", "web_panel.py", "telegram_bot.py",
                      "i18n.py"):

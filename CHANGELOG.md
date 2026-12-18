@@ -8,6 +8,14 @@ Every change in VPS-AUTOSCRIPT and UNIFIED VPS is included here. For
 the full list, see the
 [main changelog](https://github.com/techclin/vps-autoscript/blob/main/CHANGELOG.md).
 
+## 1.0.6
+
+*2026-12-18*
+
+- **Debian 10/11 fix:** Dropbear 2019.78 now installs properly on
+  providers whose mirror is missing the archived Debian security
+  packages. Before, it could fall back to the system version.
+
 ## 1.0.5
 
 *2026-12-17*

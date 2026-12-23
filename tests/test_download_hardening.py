@@ -230,14 +230,15 @@ class DownloadSites(unittest.TestCase):
                 targets.append(match.group(1))
         self.assertEqual(
             targets,
-            ['"$tmp"', '"$XRAY_INSTALLER"', '"$HYSTERIA_TMP"',
+            ['"$tmp"', '"$XRAY_TMP/Xray-linux-64.zip"', '"$HYSTERIA_TMP"',
              '"$DNSTT_TMP/go.tgz"',
              '"$SPEEDTEST_TMP/speedtest.tgz"'])
         self.assertNotRegex(INSTALL, r"(?m)^\s*wget\b")
 
-    def test_xray_installer_is_syntax_checked_before_it_runs(self):
-        self.assertLess(INSTALL.index('bash -n "$XRAY_INSTALLER"'),
-                        INSTALL.index('bash "$XRAY_INSTALLER" install'))
+    def test_xray_zip_is_hash_checked_before_it_is_unpacked(self):
+        self.assertNotIn("XRAY_INSTALLER", INSTALL)
+        self.assertLess(INSTALL.index('"$XRAY_ZIP_SHA256"'),
+                        INSTALL.index('unzip -q -o "$XRAY_TMP/Xray-linux-64.zip"'))
 
     def test_new_error_in_all_14_languages(self):
         rows = re.findall(
@@ -253,7 +254,7 @@ class DownloadSites(unittest.TestCase):
     def test_version_and_changelog(self):
         self.assertEqual(
             re.findall(r'(?m)^SCRIPT_VERSION="([^"]+)"$', INSTALL),
-            ["1.0.8"])
+            ["1.0.9"])
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertRegex(changelog, r"(?m)^## v?1\.0\.4$")
         self.assertLess(changelog.index("## 1.0.4"),

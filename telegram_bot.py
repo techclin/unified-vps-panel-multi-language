@@ -733,6 +733,11 @@ class Panel:
             (t("🔐 SSH"), ("SSH", "Dropbear", "WebSocket", "Payload",
                            "SSH-SSL")),
             (t("🚀 UDP"), ("Hysteria", "UDP53", "DNSTT", "UDP gw")),
+                "✨ " + t('SSH-WS 443 payload (TLS ON, SNI {domain} or your bug host)', domain=esc(domain)) + f" <code>{esc(mg.ssh_ws_payload(domain))}</code>",
+                "✨ " + t('SSH-WS 80 payload (TLS OFF / plain)') + f" <code>{esc(mg.ssh_ws_payload(domain))}</code>",
+                "🧩 " + t('SSH any-payload (443 TLS / 80 plain)') + f" <code>{esc(mg.ssh_any_payload(domain))}</code>",
+                t("🛡 OpenVPN 443 payload (TLS ON, SNI {domain} or your bug host) <code>{payload}</code>", domain=esc(domain), payload=esc(mg.openvpn_payload(domain, 443))),
+                t("🛡 OpenVPN 80 payload (TLS OFF / plain) <code>{payload}</code>", payload=esc(mg.openvpn_payload(domain, 80))),
             (t("🧰 Services"), ("OpenVPN", "SOCKS5", "Fail2ban", "vnStat")),
         ]
         icons = {"green": "🟢", "amber": "🟡", "red": "🔴", None: "⚪"}
@@ -2124,14 +2129,13 @@ class Panel:
                 t("🛡 OpenVPN <code>TCP+UDP 1194</code> · SOCKS5 "
                   "<code>1080</code>"),
                 t("📦 UDP gw <code>7100 / 7200 / 7300</code>"),
-                t('While on OpenVPN, some apps block the server domain/IP. Use the tunnel gateway: TCP profile 10.8.0.1 · UDP profile 10.9.0.1.'),
-                t('Panel while on OpenVPN: https://10.8.0.1:2083 (TCP) · https://10.9.0.1:2083 (UDP). Certificate warning is expected (cert is for the domain): Advanced → Proceed.'),
-                t('SSH while on OpenVPN: gateway above, ports 22 / 109 / 143.'),
             ]
             url = mg.download_url(state)
             if url:
                 links = [("OpenVPN UDP", url + "client-udp.ovpn"),
-                         ("OpenVPN TCP", url + "client-tcp.ovpn")]
+                         ("OpenVPN TCP", url + "client-tcp.ovpn"),
+                         (t("OpenVPN 443 profile"), url + "client-443.ovpn"),
+                         (t("OpenVPN 80 profile"), url + "client-80.ovpn")]
         elif proto == "hysteria":
             lines += [
                 t("🔑 Password <code>{password}</code>",
@@ -2610,8 +2614,13 @@ class Panel:
             lines = [t("🛡 <b>OpenVPN client files</b>"), "",
                      "<b>UDP</b>", f"<code>{esc(url)}client-udp.ovpn</code>",
                      "", "<b>TCP</b>",
-                     f"<code>{esc(url)}client-tcp.ovpn</code>"]
-        lines += ["", t('While on OpenVPN, some apps block the server domain/IP. Use the tunnel gateway: TCP profile 10.8.0.1 · UDP profile 10.9.0.1.'), t('Panel while on OpenVPN: https://10.8.0.1:2083 (TCP) · https://10.9.0.1:2083 (UDP). Certificate warning is expected (cert is for the domain): Advanced → Proceed.'), t('SSH while on OpenVPN: gateway above, ports 22 / 109 / 143.')]
+                     f"<code>{esc(url)}client-tcp.ovpn</code>",
+                     "", "<b>443</b>",
+                     f"<code>{esc(url)}client-443.ovpn</code>",
+                     t("🛡 OpenVPN 443 payload (TLS ON, SNI {domain} or your bug host) <code>{payload}</code>", domain=esc(state["domain"]), payload=esc(self.mg.openvpn_payload(state["domain"], 443))),
+                     "", "<b>80</b>",
+                     f"<code>{esc(url)}client-80.ovpn</code>",
+                     t("🛡 OpenVPN 80 payload (TLS OFF / plain) <code>{payload}</code>", payload=esc(self.mg.openvpn_payload(state["domain"], 80)))]
         return fit(lines), kb([btn(t("⬅️ OpenVPN"), "p|openvpn")])
 
     def backup_screen(self):

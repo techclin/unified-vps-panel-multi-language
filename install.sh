@@ -18,7 +18,7 @@
 # account, guarded by a random one-time setup code printed at the end.
 #
 # No script password, no licence or IP check, no phone-home, no mystery
-# blobs. Ubuntu distro packages, the official XTLS Xray installer, the
+# blobs. Ubuntu distro packages, the official Xray release binary pinned by version and sha256, the
 # official Hysteria2 release binary pinned by version and sha256, and
 # DNSTT built here from its pinned upstream commit. The pieces Ubuntu
 # does not package (a badvpn-udpgw compatible UDP gateway and the UDP 53
@@ -71,17 +71,17 @@ set -Eeuo pipefail
 # panels read it back from the marker written after verification and
 # from versions.json; they never carry a copy of their own.
 SCRIPT_EDITION="unified-vps-panel-multi-language"
-SCRIPT_VERSION="1.0.8"
+SCRIPT_VERSION="1.0.9"
 
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
 # ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py,
 # web_panel.py, socks5_proxy.py or openvpn_dns.py changes.
-MANAGE_SHA256="b31ca1e313c6b5dad379ba8cbb4844f0c2a01c8d8c5dd342cc72a6b7267fe250"
-I18N_SHA256="18f49ffd507f461b325ee31be102d3edac9e10995d3e05cfc31bb5b311e1e502"
+MANAGE_SHA256="4963da70a08520ded61d97d5307adae64b6512ebe7f08fb3390ae0263c14709f"
+I18N_SHA256="c8ec092b655f71a52ba32824a7e1d47e25851612446d3825cd5c20e56e281139"
 WS_SHA256="6cc655106eb292e8b0da00cbe2f38b770f16bd80c10bc675a6562db5a3d0714a"
-TELEGRAM_SHA256="009d2c007a7bb51173d8259a8a4e5423ea00e1ed456dc46692aef62bf5226b1c"
+TELEGRAM_SHA256="32e0794f41992b9c274a7dd47cd8fbe8bca05cdb4c2c711ed6d6a554923412d2"
 UDP53_SHA256="978c4dcd8d35fd330e22f2773d924d8dc250123b014fd6ba1c56492ac32547b7"
 PAYLOAD_SHA256="2bf0b559a8ebc35d5d7ba555f9d537b47302e68a2d2f87ed789c06a2227b8108"
 SOCKS_SHA256="ec1dd040780f4233b72470b4fe2569570ff4feb84ad6a05cc7dd110ae5b36d9b"
@@ -89,7 +89,7 @@ OPENVPN_DNS_SHA256="4e8d334a61b06e790dcc56b52dbf07e97949788ada63dd53a711526571a6
 # fetch_component requires an exact pin for every component, so a stale
 # or all-zeros hash refuses the install instead of running unverified
 # code. Update each pin in the same commit as its component.
-PANEL_SHA256="5c1da07c9442b029a896bc769b3c2802e6031d6ee401b4a0dda10c4a22350bf8"
+PANEL_SHA256="9a4431bbd5d67bb4018f79fe2eda192bb779e78bab4c68361d97883d247d9122"
 
 # Upstream tunnel daemons, pinned exactly. Hysteria2 v2.14.1 (MIT), the
 # plain linux-amd64 asset (not the AVX build, which older VPS CPUs cannot
@@ -98,6 +98,24 @@ PANEL_SHA256="5c1da07c9442b029a896bc769b3c2802e6031d6ee401b4a0dda10c4a22350bf8"
 HYSTERIA_VERSION="v2.14.1"
 HYSTERIA_URL="https://github.com/HyNetworks/hysteria/releases/download/app/v2.14.1/hysteria-linux-amd64"
 HYSTERIA_SHA256="365d2ad2c8c3c5318930ed85f9ed2c204154af4159da327d44253f66fc200115"
+
+# Xray-core, pinned exactly like Hysteria2. The official XTLS
+# installer is deliberately NOT run any more: it installs whatever
+# upstream released that day, and a future Xray removing a transport
+# or outbound this script renders would break fresh installs and
+# updates the same day. The official release zip is downloaded to a
+# temp file, hash-checked against the pin below (which matches
+# upstream's own .dgst for the asset), and the binary and geo data
+# inside are hash-checked again before any of them is renamed into
+# place, so a cut or swapped download leaves the installed Xray
+# byte-identical. Bump version and all four hashes together, only
+# after the new release has passed a fresh-install traffic test.
+XRAY_VERSION="v26.12.22"
+XRAY_URL="https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip"
+XRAY_ZIP_SHA256="70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e"
+XRAY_BIN_SHA256="1c5640ac2686869b34620ced0677c46482279bd371fb290dc4bade4a5fec7fcd"
+XRAY_GEOIP_SHA256="0e5380f9386523be10408024796895cf020c723f5983beb16776ea6db697ed6a"
+XRAY_GEOSITE_SHA256="4abb2103fb786456108124e82271ea99ca6f9dd109937f33e7181da614f295ba"
 # DNSTT by David Fifield (CC0 / public domain), built from source here:
 # the tag is what is cloned and the commit is what is verified, so a
 # moved tag cannot slip different code in.
@@ -254,9 +272,9 @@ MSG_en[ssh_start_failed]='could not start SSH; see: journalctl -u ssh'
 MSG_en[ssh_not_answering]='SSH is not answering on 22/2222/2223 after the restart; your current session is untouched, see: journalctl -u ssh -u ssh.socket'
 MSG_en[ssh_answering]='SSH answering on 22/2222/2223'
 MSG_en[configuring_dropbear]='Configuring Dropbear on 109/143'
-MSG_en[installing_xray]='Installing Xray (official XTLS installer)'
+MSG_en[installing_xray]='Installing Xray'
 MSG_en[xray_installer_empty]='Xray installer downloaded empty'
-MSG_en[xray_binary_missing]='Xray binary missing after official install'
+MSG_en[xray_binary_missing]='Xray binary missing after pinned install'
 MSG_en[existing_state]='Existing state found; keeping accounts, updating domain'
 MSG_en[xray_died]='xray died on start; see: journalctl -u xray'
 MSG_en[starting_nginx_haproxy]='Starting nginx backend and HAProxy HTTP front for ACME'
@@ -467,7 +485,7 @@ MSG_es[installing_packages]='Instalando paquetes de la distro'
 MSG_es[installing_speedtest]='Instalando la CLI oficial Ookla Speedtest %s'
 MSG_es[installing_timers]='Instalando temporizadores y unidades de servicio'
 MSG_es[installing_udpgw]='Instalando la puerta UDP en 127.0.0.1:7100/7200/7300'
-MSG_es[installing_xray]='Instalando Xray (instalador oficial XTLS)'
+MSG_es[installing_xray]='Instalando Xray'
 MSG_es[iodine_disabled]='iodine SlowDNS ocupaba UDP 53; se desactiva, porque el multiplexor Hysteria2/DNSTT es ahora dueño del puerto (usa: menu dnstt setup). %s/slowdns.env se conserva.'
 MSG_es[language_label]='Idioma: %s'
 MSG_es[mux_ipv4_failed]='no se pudo detectar la IPv4 de la interfaz para el multiplexor UDP 53'
@@ -637,7 +655,7 @@ MSG_id[ssh_start_failed]='tidak dapat memulai SSH; lihat: journalctl -u ssh'
 MSG_id[ssh_not_answering]='SSH tidak merespons di 22/2222/2223 setelah restart; sesi Anda saat ini tidak disentuh, lihat: journalctl -u ssh -u ssh.socket'
 MSG_id[ssh_answering]='SSH merespons di 22/2222/2223'
 MSG_id[configuring_dropbear]='Mengonfigurasi Dropbear di 109/143'
-MSG_id[installing_xray]='Menginstal Xray (installer resmi XTLS)'
+MSG_id[installing_xray]='Menginstal Xray'
 MSG_id[xray_installer_empty]='Installer Xray terunduh kosong'
 MSG_id[xray_binary_missing]='Biner Xray tidak ada setelah instalasi resmi'
 MSG_id[existing_state]='State yang ada ditemukan; mempertahankan akun, memperbarui domain'
@@ -828,7 +846,7 @@ MSG_ms[ssh_start_failed]='tidak dapat memulakan SSH; lihat: journalctl -u ssh'
 MSG_ms[ssh_not_answering]='SSH tidak menjawab pada 22/2222/2223 selepas mula semula; sesi semasa anda tidak disentuh, lihat: journalctl -u ssh -u ssh.socket'
 MSG_ms[ssh_answering]='SSH menjawab pada 22/2222/2223'
 MSG_ms[configuring_dropbear]='Mengkonfigurasi Dropbear pada 109/143'
-MSG_ms[installing_xray]='Memasang Xray (pemasang XTLS rasmi)'
+MSG_ms[installing_xray]='Memasang Xray'
 MSG_ms[xray_installer_empty]='Pemasang Xray dimuat turun kosong'
 MSG_ms[xray_binary_missing]='Binari Xray tiada selepas pemasangan rasmi'
 MSG_ms[existing_state]='Keadaan sedia ada dijumpai; mengekalkan akaun, mengemas kini domain'
@@ -1019,7 +1037,7 @@ MSG_fr[ssh_start_failed]='impossible de démarrer SSH ; voir : journalctl -u ssh
 MSG_fr[ssh_not_answering]='SSH ne répond pas sur 22/2222/2223 après le redémarrage ; votre session actuelle est intacte, voir : journalctl -u ssh -u ssh.socket'
 MSG_fr[ssh_answering]='SSH répond sur 22/2222/2223'
 MSG_fr[configuring_dropbear]='Configuration de Dropbear sur 109/143'
-MSG_fr[installing_xray]='Installation de Xray (installeur officiel XTLS)'
+MSG_fr[installing_xray]='Installation de Xray'
 MSG_fr[xray_installer_empty]='installeur Xray téléchargé vide'
 MSG_fr[xray_binary_missing]='binaire Xray absent après l'\''installation officielle'
 MSG_fr[existing_state]='État existant trouvé ; comptes conservés, domaine mis à jour'
@@ -1210,7 +1228,7 @@ MSG_pt_BR[ssh_start_failed]='não foi possível iniciar o SSH; veja: journalctl 
 MSG_pt_BR[ssh_not_answering]='O SSH não responde em 22/2222/2223 após a reinicialização; sua sessão atual não foi alterada, veja: journalctl -u ssh -u ssh.socket'
 MSG_pt_BR[ssh_answering]='SSH respondendo em 22/2222/2223'
 MSG_pt_BR[configuring_dropbear]='Configurando o Dropbear em 109/143'
-MSG_pt_BR[installing_xray]='Instalando o Xray (instalador oficial XTLS)'
+MSG_pt_BR[installing_xray]='Instalando o Xray'
 MSG_pt_BR[xray_installer_empty]='O instalador do Xray foi baixado vazio'
 MSG_pt_BR[xray_binary_missing]='Binário do Xray ausente após a instalação oficial'
 MSG_pt_BR[existing_state]='Estado existente encontrado; mantendo contas, atualizando domínio'
@@ -1401,7 +1419,7 @@ MSG_ru[ssh_start_failed]='не удалось запустить SSH; см.: jou
 MSG_ru[ssh_not_answering]='SSH не отвечает на 22/2222/2223 после перезапуска; ваша текущая сессия не тронута, см.: journalctl -u ssh -u ssh.socket'
 MSG_ru[ssh_answering]='SSH отвечает на 22/2222/2223'
 MSG_ru[configuring_dropbear]='Настройка Dropbear на 109/143'
-MSG_ru[installing_xray]='Установка Xray (официальный установщик XTLS)'
+MSG_ru[installing_xray]='Установка Xray'
 MSG_ru[xray_installer_empty]='Установщик Xray загрузился пустым'
 MSG_ru[xray_binary_missing]='Бинарник Xray отсутствует после официальной установки'
 MSG_ru[existing_state]='Найдено существующее состояние; аккаунты сохранены, домен обновлён'
@@ -1592,7 +1610,7 @@ MSG_ar[ssh_start_failed]='تعذّر بدء SSH؛ راجع: journalctl -u ssh'
 MSG_ar[ssh_not_answering]='SSH لا يجيب على 22/2222/2223 بعد إعادة التشغيل؛ جلستك الحالية لم تُمس، راجع: journalctl -u ssh -u ssh.socket'
 MSG_ar[ssh_answering]='SSH يجيب على 22/2222/2223'
 MSG_ar[configuring_dropbear]='تهيئة Dropbear على 109/143'
-MSG_ar[installing_xray]='تثبيت Xray (مثبّت XTLS الرسمي)'
+MSG_ar[installing_xray]='تثبيت Xray'
 MSG_ar[xray_installer_empty]='نُزّل مثبّت Xray فارغًا'
 MSG_ar[xray_binary_missing]='ملف Xray الثنائي مفقود بعد التثبيت الرسمي'
 MSG_ar[existing_state]='وُجدت حالة موجودة؛ حفظ الحسابات، تحديث النطاق'
@@ -1783,7 +1801,7 @@ MSG_tr[ssh_start_failed]='SSH başlatılamadı; bakın: journalctl -u ssh'
 MSG_tr[ssh_not_answering]='SSH yeniden başlatma sonrası 22/2222/2223 üzerinde yanıt vermiyor; geçerli oturumunuza dokunulmadı, bakın: journalctl -u ssh -u ssh.socket'
 MSG_tr[ssh_answering]='SSH 22/2222/2223 üzerinde yanıt veriyor'
 MSG_tr[configuring_dropbear]='Dropbear 109/143 üzerinde yapılandırılıyor'
-MSG_tr[installing_xray]='Xray kuruluyor (resmi XTLS yükleyicisi)'
+MSG_tr[installing_xray]='Xray kuruluyor'
 MSG_tr[xray_installer_empty]='Xray yükleyicisi boş indirildi'
 MSG_tr[xray_binary_missing]='Resmi kurulum sonrası Xray ikilisi eksik'
 MSG_tr[existing_state]='Mevcut durum bulundu; hesaplar korunuyor, alan adı güncelleniyor'
@@ -1974,7 +1992,7 @@ MSG_ur[ssh_start_failed]='SSH شروع نہ ہو سکا؛ دیکھیں: journalc
 MSG_ur[ssh_not_answering]='ری اسٹارٹ کے بعد SSH 22/2222/2223 پر جواب نہیں دے رہا؛ آپ کا موجودہ سیشن ویسا ہی ہے، دیکھیں: journalctl -u ssh -u ssh.socket'
 MSG_ur[ssh_answering]='SSH 22/2222/2223 پر جواب دے رہا ہے'
 MSG_ur[configuring_dropbear]='109/143 پر Dropbear ترتیب دیا جا رہا ہے'
-MSG_ur[installing_xray]='Xray انسٹال ہو رہا ہے (سرکاری XTLS انسٹالر)'
+MSG_ur[installing_xray]='Xray انسٹال ہو رہا ہے'
 MSG_ur[xray_installer_empty]='Xray انسٹالر خالی ڈاؤن لوڈ ہوا'
 MSG_ur[xray_binary_missing]='سرکاری انسٹال کے بعد Xray binary غائب ہے'
 MSG_ur[existing_state]='موجودہ state ملی؛ اکاؤنٹ برقرار، ڈومین اپ ڈیٹ ہو رہا ہے'
@@ -2165,7 +2183,7 @@ MSG_hi[ssh_start_failed]='SSH शुरू नहीं कर सका; दे
 MSG_hi[ssh_not_answering]='रीस्टार्ट के बाद SSH 22/2222/2223 पर जवाब नहीं दे रहा; आपका मौजूदा सत्र अछूता है, देखें: journalctl -u ssh -u ssh.socket'
 MSG_hi[ssh_answering]='SSH 22/2222/2223 पर जवाब दे रहा है'
 MSG_hi[configuring_dropbear]='109/143 पर Dropbear कॉन्फ़िगर किया जा रहा है'
-MSG_hi[installing_xray]='Xray स्थापित किया जा रहा है (आधिकारिक XTLS installer)'
+MSG_hi[installing_xray]='Xray स्थापित किया जा रहा है'
 MSG_hi[xray_installer_empty]='Xray installer खाली download हुआ'
 MSG_hi[xray_binary_missing]='आधिकारिक स्थापना के बाद Xray binary गायब'
 MSG_hi[existing_state]='मौजूदा state मिला; खाते रखे जा रहे हैं, डोमेन अपडेट किया जा रहा है'
@@ -2356,7 +2374,7 @@ MSG_zh_CN[ssh_start_failed]='无法启动 SSH；请查看：journalctl -u ssh'
 MSG_zh_CN[ssh_not_answering]='重启后 SSH 在 22/2222/2223 上无响应；您的当前会话未受影响，请查看：journalctl -u ssh -u ssh.socket'
 MSG_zh_CN[ssh_answering]='SSH 在 22/2222/2223 上响应'
 MSG_zh_CN[configuring_dropbear]='正在 109/143 上配置 Dropbear'
-MSG_zh_CN[installing_xray]='正在安装 Xray（官方 XTLS 安装程序）'
+MSG_zh_CN[installing_xray]='正在安装 Xray'
 MSG_zh_CN[xray_installer_empty]='Xray 安装程序下载为空'
 MSG_zh_CN[xray_binary_missing]='官方安装后 Xray 二进制文件缺失'
 MSG_zh_CN[existing_state]='发现现有状态；保留账号，更新域名'
@@ -2547,7 +2565,7 @@ MSG_ko[ssh_start_failed]='SSH를 시작할 수 없습니다. 확인: journalctl 
 MSG_ko[ssh_not_answering]='재시작 후 SSH가 22/2222/2223에서 응답하지 않습니다. 현재 세션은 그대로입니다. 확인: journalctl -u ssh -u ssh.socket'
 MSG_ko[ssh_answering]='SSH가 22/2222/2223에서 응답 중'
 MSG_ko[configuring_dropbear]='109/143에서 Dropbear 구성 중'
-MSG_ko[installing_xray]='Xray 설치 중(공식 XTLS 설치 프로그램)'
+MSG_ko[installing_xray]='Xray 설치 중'
 MSG_ko[xray_installer_empty]='Xray 설치 프로그램 다운로드 비어 있음'
 MSG_ko[xray_binary_missing]='공식 설치 후 Xray 바이너리 없음'
 MSG_ko[existing_state]='기존 상태 발견. 계정 유지, 도메인 업데이트'
@@ -2738,7 +2756,7 @@ MSG_ja[ssh_start_failed]='SSH を開始できませんでした。参照: journa
 MSG_ja[ssh_not_answering]='再起動後、SSH が 22/2222/2223 で応答していません。現在のセッションはそのままです。参照: journalctl -u ssh -u ssh.socket'
 MSG_ja[ssh_answering]='SSH は 22/2222/2223 で応答しています'
 MSG_ja[configuring_dropbear]='109/143 で Dropbear を設定中'
-MSG_ja[installing_xray]='Xray をインストール中（公式 XTLS インストーラー）'
+MSG_ja[installing_xray]='Xray をインストール中'
 MSG_ja[xray_installer_empty]='Xray インストーラーのダウンロードが空でした'
 MSG_ja[xray_binary_missing]='公式インストール後、Xray バイナリがありません'
 MSG_ja[existing_state]='既存の状態が見つかりました。アカウントを保持し、ドメインを更新します'
@@ -3080,6 +3098,26 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ $EUID -eq 0 ]] || die "$(msg run_as_root)"
+
+# OS and architecture are checked before anything is written -- no
+# language preseed, no state/lib directories, no install log -- so a
+# refusal really does leave the box exactly as found. One OS check,
+# from ID + VERSION_ID (never the pretty name, so point releases
+# like 22.04.5 still match 22.04). x86_64 only: the Hysteria2 binary
+# above is pinned by hash for amd64. Before select_language this
+# speaks English unless --lang was given, like argument errors.
+# shellcheck disable=SC1091
+source /etc/os-release
+OS_ID="${ID:-}"
+OS_VERSION="${VERSION_ID:-}"
+case "$OS_ID:$OS_VERSION" in
+    ubuntu:20.04|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|debian:10|debian:11|debian:12|debian:13) ;;
+    *) die "$(msg unsupported_os "${PRETTY_NAME:-unknown}")" ;;
+esac
+if [[ "$(uname -m)" != "x86_64" ]]; then
+    die "$(msg unsupported_arch "$(uname -m)")"
+fi
+
 # Language first, before the domain and before any translatable message:
 # root is checked before it only because an existing state.json is 0600
 # and the preseed is written under /etc. The prompt itself goes to
@@ -3095,31 +3133,11 @@ log "© TECHCLIN · UNIFIED VPS GLOBAL [ v$SCRIPT_VERSION ]"
 log "$(msg language_label "$LANGUAGE")"
 step "$(msg checking_server)"
 
-# --- One OS check, from ID + VERSION_ID (never the pretty name, so point
-# --- releases like 22.04.5 still match 22.04) ---------------------------
-# shellcheck disable=SC1091
-source /etc/os-release
-OS_ID="${ID:-}"
-OS_VERSION="${VERSION_ID:-}"
-case "$OS_ID:$OS_VERSION" in
-    ubuntu:20.04|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|debian:10|debian:11|debian:12|debian:13) ;;
-    *) die "$(msg unsupported_os "${PRETTY_NAME:-unknown}")" ;;
-esac
 log "$(msg ubuntu_confirmed "${PRETTY_NAME}" "$OS_VERSION")"
 case "$OS_ID:$OS_VERSION" in
     ubuntu:20.04|debian:10|debian:11)
         warn "$(msg eol_os "${PRETTY_NAME}")" ;;
 esac
-
-# x86_64 only, said before the domain is even asked for and before any
-# package or config is touched. The Hysteria2 binary above is pinned by
-# hash for amd64; shipping an unverified arm64 hash, or silently
-# skipping Hysteria2/DNSTT while the menu, checks and summary still
-# expect them, would both be worse than refusing. An existing install
-# on another architecture is left running exactly as found.
-if [[ "$(uname -m)" != "x86_64" ]]; then
-    die "$(msg unsupported_arch "$(uname -m)")"
-fi
 
 # No editing the install command: with no arguments the domain is asked
 # for here, on the terminal even though installer output is being logged.
@@ -3773,36 +3791,163 @@ systemctl reset-failed dropbear >/dev/null 2>&1 || true
 systemctl enable --now dropbear
 systemctl restart dropbear
 
-# --- Xray: official XTLS installer, downloaded to a temp file and
-# --- syntax-checked before any of it runs. Done before TLS
-# --- so the state file (which names the domain) already exists when the
-# --- certbot deploy hook first runs; every Xray inbound is plain
-# --- loopback or Shadowsocks, so none of them needs a certificate. ------
+# --- Xray: pinned official release, hash-verified, atomic swap. Done
+# --- before TLS so the state file (which names the domain) already
+# --- exists when the certbot deploy hook first runs; every Xray
+# --- inbound is plain loopback or Shadowsocks, so none of them needs
+# --- a certificate. The unit, user and paths below are the official
+# --- installer's own layout, kept so existing boxes see no move. ----
 step "$(msg installing_xray)"
-XRAY_INSTALLER="$(mktemp)"
-if ! curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh -o "$XRAY_INSTALLER"; then
-    rm -f "$XRAY_INSTALLER"
-    die "$(msg download_install_failed "Xray")"
+sha256_of() { sha256sum "$1" | awk '{print $1}'; }
+# The service user and layout the official installer creates.
+if ! id xray >/dev/null 2>&1; then
+    if command -v systemd-sysusers >/dev/null 2>&1; then
+        systemd-sysusers - <<'EOF'
+u xray - "Xray" /var/empty
+EOF
+    else
+        useradd --system --no-create-home --home-dir /var/empty \
+            --shell /usr/sbin/nologin xray
+    fi
 fi
-if [[ ! -s "$XRAY_INSTALLER" ]]; then
-    rm -f "$XRAY_INSTALLER"
-    die "$(msg xray_installer_empty)"
+[[ "$(id -u xray)" -ne 0 && "$(id -g xray)" -ne 0 ]] \
+    || die "the xray user and its primary group must be non-root"
+install -d -m 755 -o xray -g xray /usr/local/share/xray
+install -d -m 750 -o root -g xray /usr/local/etc/xray
+if [[ ! -e /usr/local/etc/xray/config.json ]]; then
+    printf '{}
+' > /usr/local/etc/xray/config.json
+    chown root:xray /usr/local/etc/xray/config.json
+    chmod 640 /usr/local/etc/xray/config.json
 fi
-# This one has no pinned hash (it is the official installer's moving
-# main, and what it then installs is its own business), so the
-# checks here are the ones that exist without inventing a pin: curl
-# -f refuses an HTTP error, curl itself fails a transfer cut short
-# against its declared length, the file must be non-empty, and
-# bash -n refuses a script that does not parse
-# before any of it can run against the live Xray.
-if ! bash -n "$XRAY_INSTALLER"; then
-    rm -f "$XRAY_INSTALLER"
-    die "$(msg download_install_failed "Xray")"
+install -d -m 700 -o xray -g xray /var/log/xray
+if [[ -x /usr/local/bin/xray \
+        && "$(sha256_of /usr/local/bin/xray)" == "$XRAY_BIN_SHA256" \
+        && -s /usr/local/share/xray/geoip.dat \
+        && "$(sha256_of /usr/local/share/xray/geoip.dat)" == "$XRAY_GEOIP_SHA256" \
+        && -s /usr/local/share/xray/geosite.dat \
+        && "$(sha256_of /usr/local/share/xray/geosite.dat)" == "$XRAY_GEOSITE_SHA256" ]]; then
+    log "Xray $XRAY_VERSION already present and hash-verified; not downloading it again"
+else
+    XRAY_TMP="$(mktemp -d)"
+    if ! curl -fsSL --retry 3 "$XRAY_URL" -o "$XRAY_TMP/Xray-linux-64.zip"; then
+        rm -rf "$XRAY_TMP"
+        die "$(msg download_install_failed "Xray")"
+    fi
+    if [[ ! -s "$XRAY_TMP/Xray-linux-64.zip" \
+            || "$(sha256_of "$XRAY_TMP/Xray-linux-64.zip")" != "$XRAY_ZIP_SHA256" ]]; then
+        rm -rf "$XRAY_TMP"
+        die "$(msg download_install_failed "Xray")"
+    fi
+    if ! unzip -q -o "$XRAY_TMP/Xray-linux-64.zip" \
+            xray geoip.dat geosite.dat -d "$XRAY_TMP"; then
+        rm -rf "$XRAY_TMP"
+        die "$(msg download_install_failed "Xray")"
+    fi
+    if [[ "$(sha256_of "$XRAY_TMP/xray")" != "$XRAY_BIN_SHA256" \
+            || "$(sha256_of "$XRAY_TMP/geoip.dat")" != "$XRAY_GEOIP_SHA256" \
+            || "$(sha256_of "$XRAY_TMP/geosite.dat")" != "$XRAY_GEOSITE_SHA256" ]]; then
+        rm -rf "$XRAY_TMP"
+        die "$(msg download_install_failed "Xray")"
+    fi
+    chmod 755 "$XRAY_TMP/xray"
+    # The candidate must run and report the pinned version before it
+    # replaces anything live.
+    XRAY_CANDIDATE_VERSION="$("$XRAY_TMP/xray" version | awk 'NR == 1')"
+    case "$XRAY_CANDIDATE_VERSION" in
+        "Xray ${XRAY_VERSION#v} "*) ;;
+        *) rm -rf "$XRAY_TMP"
+        die "$(msg download_install_failed "Xray")"
+            ;;
+    esac
+    # Rename, never truncate in place: a rerun may be replacing the
+    # binary a running daemon is executing. Temp files sit in the
+    # destination directories so each rename is atomic.
+    XRAY_BIN_TMP="$(mktemp /usr/local/bin/.xray.XXXXXX)"
+    cp "$XRAY_TMP/xray" "$XRAY_BIN_TMP"
+    chmod 755 "$XRAY_BIN_TMP"
+    mv "$XRAY_BIN_TMP" /usr/local/bin/xray
+    for geo in geoip.dat geosite.dat; do
+        GEO_TMP="$(mktemp "/usr/local/share/xray/.$geo.XXXXXX")"
+        cp "$XRAY_TMP/$geo" "$GEO_TMP"
+        chown xray:xray "$GEO_TMP"
+        chmod 644 "$GEO_TMP"
+        mv "$GEO_TMP" "/usr/local/share/xray/$geo"
+    done
+    rm -rf "$XRAY_TMP"
 fi
-bash "$XRAY_INSTALLER" install
-rm -f "$XRAY_INSTALLER"
 [[ -x /usr/local/bin/xray ]] || die "$(msg xray_binary_missing)"
 /usr/local/bin/xray version | awk 'NR == 1'  # not head: pipefail+SIGPIPE
+# The official installer's units, rewritten every run exactly as it
+# rewrote them, drop-ins included, so a stale confdir drop-in from
+# some other install cannot point the service at another config.
+install -d -m 755 /etc/systemd/system/xray.service.d
+install -d -m 755 /etc/systemd/system/xray@.service.d
+cat > /etc/systemd/system/xray.service <<'EOF'
+[Unit]
+Description=Xray Service
+Documentation=https://xtls.github.io/
+After=network.target nss-lookup.target
+
+[Service]
+User=xray
+Group=xray
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+NoNewPrivileges=yes
+UMask=0077
+ExecStart=/usr/local/bin/xray run -config /usr/local/etc/xray/config.json
+Restart=on-failure
+RestartPreventExitStatus=23
+LimitNPROC=10000
+LimitNOFILE=1000000
+RuntimeDirectory=xray
+RuntimeDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > /etc/systemd/system/xray@.service <<'EOF'
+[Unit]
+Description=Xray Service
+Documentation=https://xtls.github.io/
+After=network.target nss-lookup.target
+
+[Service]
+User=xray
+Group=xray
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+NoNewPrivileges=yes
+UMask=0077
+ExecStart=/usr/local/bin/xray run -config /usr/local/etc/xray/%i.json
+Restart=on-failure
+RestartPreventExitStatus=23
+LimitNPROC=10000
+LimitNOFILE=1000000
+RuntimeDirectory=xray-%i
+RuntimeDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target
+EOF
+chmod 644 /etc/systemd/system/xray.service /etc/systemd/system/xray@.service
+for dropin in /etc/systemd/system/xray.service.d/10-donot_touch_single_conf.conf \
+        /etc/systemd/system/xray@.service.d/10-donot_touch_single_conf.conf; do
+    case "$dropin" in
+        *xray@*) conf=/usr/local/etc/xray/%i.json ;;
+        *) conf=/usr/local/etc/xray/config.json ;;
+    esac
+    printf '[Service]
+ExecStart=
+ExecStart=/usr/local/bin/xray run -config %s
+' \
+        "$conf" > "$dropin"
+    chmod 644 "$dropin"
+done
+rm -f /etc/systemd/system/xray.service.d/10-donot_touch_multi_conf.conf \
+    /etc/systemd/system/xray@.service.d/10-donot_touch_multi_conf.conf
+systemctl daemon-reload
 
 # The access log the limit enforcer reads lives here, so the directory
 # must be writable by whoever the xray unit actually runs as.
@@ -5078,7 +5223,6 @@ chmod 755 "$LIB_DIR/slowdns-setup.sh"
 # the menu renders names the certificate and the accounts.
 step "$(msg installing_hysteria "$HYSTERIA_VERSION")"
 
-sha256_of() { sha256sum "$1" | awk '{print $1}'; }
 
 if [[ -s "$LIB_DIR/hysteria" && "$(sha256_of "$LIB_DIR/hysteria")" == "$HYSTERIA_SHA256" ]]; then
     log "$(msg hysteria_present "$HYSTERIA_VERSION")"
@@ -5682,6 +5826,11 @@ if [[ -n "$DANTE_PKG" ]]; then
     check_cmd "$(msg config_label danted)" danted -V -f /etc/danted.conf
 else
     check_cmd "$(msg config_label danted)" python3 -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' "$LIB_DIR/socks5_proxy.py"
+fi
+if [[ -x /usr/local/bin/xray && "$(sha256_of /usr/local/bin/xray)" == "$XRAY_BIN_SHA256" ]]; then
+    printf '  ok      Xray %s binary, pinned hash\n' "$XRAY_VERSION"
+else
+    printf '  FAILED  Xray binary missing or not the pinned %s\n' "$XRAY_VERSION"; FAILED=1
 fi
 if [[ -s /usr/local/etc/xray/config.json ]]; then
     check_cmd "$(msg config_label xray)" /usr/local/bin/xray run -test -config /usr/local/etc/xray/config.json

@@ -71,25 +71,25 @@ set -Eeuo pipefail
 # panels read it back from the marker written after verification and
 # from versions.json; they never carry a copy of their own.
 SCRIPT_EDITION="unified-vps-panel-multi-language"
-SCRIPT_VERSION="1.0.9"
+SCRIPT_VERSION="1.0.10"
 
 REPO_RAW="${VPS_AUTOSCRIPT_RAW:-https://raw.githubusercontent.com/techclin/unified-vps-panel-multi-language/main}"
 # sha256 of the component files in this repo; update these in the same
 # commit whenever manage.py, i18n.py, ssh_ws_proxy.py,
 # ssh_payload_proxy.py, telegram_bot.py, udp53_mux.py,
 # web_panel.py, socks5_proxy.py or openvpn_dns.py changes.
-MANAGE_SHA256="4963da70a08520ded61d97d5307adae64b6512ebe7f08fb3390ae0263c14709f"
-I18N_SHA256="c8ec092b655f71a52ba32824a7e1d47e25851612446d3825cd5c20e56e281139"
+MANAGE_SHA256="e475e50c2078104460c60dfe0ae84f7d0d2b3236a67b1cf1fddfa9d716b07814"
+I18N_SHA256="e77ba1fbd4a03b5d014228f618d71983b8bb0274ff399627f8df75a6eb0746d7"
 WS_SHA256="6cc655106eb292e8b0da00cbe2f38b770f16bd80c10bc675a6562db5a3d0714a"
-TELEGRAM_SHA256="32e0794f41992b9c274a7dd47cd8fbe8bca05cdb4c2c711ed6d6a554923412d2"
+TELEGRAM_SHA256="d287152f922e7d3edce7f5bf4116954bbd743b00ffb85b992a7f84c2ba0f8f6c"
 UDP53_SHA256="978c4dcd8d35fd330e22f2773d924d8dc250123b014fd6ba1c56492ac32547b7"
 PAYLOAD_SHA256="2bf0b559a8ebc35d5d7ba555f9d537b47302e68a2d2f87ed789c06a2227b8108"
-SOCKS_SHA256="ec1dd040780f4233b72470b4fe2569570ff4feb84ad6a05cc7dd110ae5b36d9b"
+SOCKS_SHA256="c45902bf8dc8bc64184159d1d67db1b4480ada71706b336952a407029ee9dd77"
 OPENVPN_DNS_SHA256="4e8d334a61b06e790dcc56b52dbf07e97949788ada63dd53a711526571a62338"
 # fetch_component requires an exact pin for every component, so a stale
 # or all-zeros hash refuses the install instead of running unverified
 # code. Update each pin in the same commit as its component.
-PANEL_SHA256="9a4431bbd5d67bb4018f79fe2eda192bb779e78bab4c68361d97883d247d9122"
+PANEL_SHA256="de5c34ca70af367a58553aefd71b0a0a26510952b4746956facdeeac71d6f842"
 
 # Upstream tunnel daemons, pinned exactly. Hysteria2 v2.14.1 (MIT), the
 # plain linux-amd64 asset (not the AVX build, which older VPS CPUs cannot
@@ -178,8 +178,8 @@ write_version_marker() {
 # an unconfigured panel never fails an install.
 PANEL_PORT=2083
 PANEL_AUTH="$STATE_DIR/web-panel.json"
-PUBLIC_TCP=(22 80 109 143 443 445 777 1080 1194 2053 "$PANEL_PORT" 2087 2096
-            2222 2223 8080 8388 8443 8880)
+PUBLIC_TCP=(22 80 109 143 443 445 777 1080 1081 1194 2053 "$PANEL_PORT" 2087 2096
+            2222 2223 3128 8080 8388 8443 8880)
 PUBLIC_UDP=(53 443 1194 8388)
 
 # === BEGIN INSTALLER I18N ============================================
@@ -388,7 +388,7 @@ MSG_en[summary_ovpn_ws]='OpenVPN-WS:    /ovpn-ws on every HAProxy port'
 MSG_en[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_en[summary_dropbear]='Dropbear:      109, 143'
 MSG_en[summary_ssh_ssl]='SSH-SSL:       445, 777 (stunnel to Dropbear)'
-MSG_en[summary_socks5]='SOCKS5:        1080, tunnel accounts only'
+MSG_en[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, tunnel accounts only'
 MSG_en[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_en[summary_udpgw]='UDP gateway:   127.0.0.1:7100, 7200, 7300 (through the SSH tunnel)'
 MSG_en[summary_hysteria]='Hysteria2:     UDP 443 direct, UDP 20000-30000 port hopping, and
@@ -554,7 +554,7 @@ MSG_es[summary_ovpn_ws]='OpenVPN-WS:    /ovpn-ws en todos los puertos HAProxy'
 MSG_es[summary_seeded]='Cuentas de administrador Xray creadas (elimínalas o reemplázalas):'
 MSG_es[summary_shadowsocks]='Shadowsocks:   8388 TCP/UDP directo, y /ss arriba'
 MSG_es[summary_slowdns]='SlowDNS:       iodine está retirado; UDP 53 es el multiplexor de arriba'
-MSG_es[summary_socks5]='SOCKS5:        1080, solo cuentas de túnel'
+MSG_es[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, solo cuentas de túnel'
 MSG_es[summary_ssh_payload]='Payload SSH:   CUALQUIER payload en todos los puertos HAProxy -- cualquier método, ruta,
                Host/SNI, encabezados o número de bloques en cadena obtiene un
                101 y SSH Dropbear. Solo /vmess /vless /trojan /ss /ssh-ws
@@ -771,7 +771,7 @@ MSG_id[summary_ovpn_ws]='OpenVPN-WS:    /ovpn-ws di setiap port HAProxy'
 MSG_id[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_id[summary_dropbear]='Dropbear:      109, 143'
 MSG_id[summary_ssh_ssl]='SSH-SSL:       445, 777 (stunnel ke Dropbear)'
-MSG_id[summary_socks5]='SOCKS5:        1080, hanya akun tunnel'
+MSG_id[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, hanya akun tunnel'
 MSG_id[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_id[summary_udpgw]='Gateway UDP:   127.0.0.1:7100, 7200, 7300 (lewat tunnel SSH)'
 MSG_id[summary_hysteria]='Hysteria2:     UDP 443 langsung, port hopping UDP 20000-30000, dan
@@ -962,7 +962,7 @@ MSG_ms[summary_ovpn_ws]='OpenVPN-WS:    /ovpn-ws pada setiap port HAProxy'
 MSG_ms[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_ms[summary_dropbear]='Dropbear:      109, 143'
 MSG_ms[summary_ssh_ssl]='SSH-SSL:       445, 777 (stunnel ke Dropbear)'
-MSG_ms[summary_socks5]='SOCKS5:        1080, akaun terowong sahaja'
+MSG_ms[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, akaun terowong sahaja'
 MSG_ms[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_ms[summary_udpgw]='Gerbang UDP:   127.0.0.1:7100, 7200, 7300 (melalui terowong SSH)'
 MSG_ms[summary_hysteria]='Hysteria2:     UDP 443 terus, port hopping UDP 20000-30000, dan
@@ -1153,7 +1153,7 @@ MSG_fr[summary_ovpn_ws]='OpenVPN-WS :    /ovpn-ws sur chaque port HAProxy'
 MSG_fr[summary_openssh]='OpenSSH :       22, 2222, 2223'
 MSG_fr[summary_dropbear]='Dropbear :      109, 143'
 MSG_fr[summary_ssh_ssl]='SSH-SSL :       445, 777 (stunnel vers Dropbear)'
-MSG_fr[summary_socks5]='SOCKS5 :        1080, comptes de tunnel uniquement'
+MSG_fr[summary_socks5]='SOCKS5 :        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, comptes de tunnel uniquement'
 MSG_fr[summary_openvpn]='OpenVPN :       TCP/UDP 1194'
 MSG_fr[summary_udpgw]='Passerelle UDP :   127.0.0.1:7100, 7200, 7300 (via le tunnel SSH)'
 MSG_fr[summary_hysteria]='Hysteria2 :     UDP 443 direct, saut de ports UDP 20000-30000, et
@@ -1344,7 +1344,7 @@ MSG_pt_BR[summary_ovpn_ws]='OpenVPN-WS:    /ovpn-ws em todas as portas HAProxy'
 MSG_pt_BR[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_pt_BR[summary_dropbear]='Dropbear:      109, 143'
 MSG_pt_BR[summary_ssh_ssl]='SSH-SSL:       445, 777 (stunnel para Dropbear)'
-MSG_pt_BR[summary_socks5]='SOCKS5:        1080, só contas de túnel'
+MSG_pt_BR[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, só contas de túnel'
 MSG_pt_BR[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_pt_BR[summary_udpgw]='Gateway UDP:   127.0.0.1:7100, 7200, 7300 (pelo túnel SSH)'
 MSG_pt_BR[summary_hysteria]='Hysteria2:     UDP 443 direto, port hopping UDP 20000-30000 e
@@ -1535,7 +1535,7 @@ MSG_ru[summary_ovpn_ws]='OpenVPN-WS:    /ovpn-ws на каждом порту HA
 MSG_ru[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_ru[summary_dropbear]='Dropbear:      109, 143'
 MSG_ru[summary_ssh_ssl]='SSH-SSL:       445, 777 (stunnel к Dropbear)'
-MSG_ru[summary_socks5]='SOCKS5:        1080, только аккаунты туннелей'
+MSG_ru[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, только аккаунты туннелей'
 MSG_ru[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_ru[summary_udpgw]='Шлюз UDP:      127.0.0.1:7100, 7200, 7300 (через SSH-туннель)'
 MSG_ru[summary_hysteria]='Hysteria2:     UDP 443 напрямую, UDP 20000-30000 port hopping, и
@@ -1726,7 +1726,7 @@ MSG_ar[summary_ovpn_ws]='OpenVPN-WS:    /ovpn-ws على كل منفذ HAProxy'
 MSG_ar[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_ar[summary_dropbear]='Dropbear:      109, 143'
 MSG_ar[summary_ssh_ssl]='SSH-SSL:       445, 777 (stunnel إلى Dropbear)'
-MSG_ar[summary_socks5]='SOCKS5:        1080، حسابات النفق فقط'
+MSG_ar[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128، حسابات النفق فقط'
 MSG_ar[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_ar[summary_udpgw]='بوابة UDP:   127.0.0.1:7100, 7200, 7300 (عبر نفق SSH)'
 MSG_ar[summary_hysteria]='Hysteria2:     UDP 443 مباشر، تنقل منافذ UDP 20000-30000، و
@@ -1917,7 +1917,7 @@ MSG_tr[summary_ovpn_ws]='OpenVPN-WS:    her HAProxy portunda /ovpn-ws'
 MSG_tr[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_tr[summary_dropbear]='Dropbear:      109, 143'
 MSG_tr[summary_ssh_ssl]='SSH-SSL:       445, 777 (Dropbear'\''a stunnel)'
-MSG_tr[summary_socks5]='SOCKS5:        1080, yalnızca tünel hesapları'
+MSG_tr[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, yalnızca tünel hesapları'
 MSG_tr[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_tr[summary_udpgw]='UDP ağ geçidi:   127.0.0.1:7100, 7200, 7300 (SSH tüneli üzerinden)'
 MSG_tr[summary_hysteria]='Hysteria2:     UDP 443 doğrudan, UDP 20000-30000 port atlama ve
@@ -2108,7 +2108,7 @@ MSG_ur[summary_ovpn_ws]='OpenVPN-WS:    ہر HAProxy پورٹ پر /ovpn-ws'
 MSG_ur[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_ur[summary_dropbear]='Dropbear:      109, 143'
 MSG_ur[summary_ssh_ssl]='SSH-SSL:       445, 777 (stunnel سے Dropbear)'
-MSG_ur[summary_socks5]='SOCKS5:        1080، صرف tunnel اکاؤنٹ'
+MSG_ur[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128، صرف tunnel اکاؤنٹ'
 MSG_ur[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_ur[summary_udpgw]='UDP گیٹ وے:   127.0.0.1:7100, 7200, 7300 (SSH ٹنل کے ذریعے)'
 MSG_ur[summary_hysteria]='Hysteria2:     UDP 443 براہ راست، UDP 20000-30000 port hopping، اور
@@ -2299,7 +2299,7 @@ MSG_hi[summary_ovpn_ws]='OpenVPN-WS:    हर HAProxy पोर्ट पर /o
 MSG_hi[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_hi[summary_dropbear]='Dropbear:      109, 143'
 MSG_hi[summary_ssh_ssl]='SSH-SSL:       445, 777 (Dropbear को stunnel)'
-MSG_hi[summary_socks5]='SOCKS5:        1080, केवल tunnel खाते'
+MSG_hi[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, केवल tunnel खाते'
 MSG_hi[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_hi[summary_udpgw]='UDP gateway:   127.0.0.1:7100, 7200, 7300 (SSH tunnel के माध्यम से)'
 MSG_hi[summary_hysteria]='Hysteria2:     UDP 443 सीधा, UDP 20000-30000 port hopping, और
@@ -2490,7 +2490,7 @@ MSG_zh_CN[summary_ovpn_ws]='OpenVPN-WS:    每个 HAProxy 端口上的 /ovpn-ws'
 MSG_zh_CN[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_zh_CN[summary_dropbear]='Dropbear:      109, 143'
 MSG_zh_CN[summary_ssh_ssl]='SSH-SSL:       445, 777（stunnel 到 Dropbear）'
-MSG_zh_CN[summary_socks5]='SOCKS5:        1080，仅隧道账号'
+MSG_zh_CN[summary_socks5]='SOCKS5:        1080 TCP+UDP，仅隧道账号'
 MSG_zh_CN[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_zh_CN[summary_udpgw]='UDP 网关：   127.0.0.1:7100, 7200, 7300（经 SSH 隧道）'
 MSG_zh_CN[summary_hysteria]='Hysteria2:     UDP 443 直连、UDP 20000-30000 端口跳跃，和
@@ -2681,7 +2681,7 @@ MSG_ko[summary_ovpn_ws]='OpenVPN-WS:    모든 HAProxy 포트의 /ovpn-ws'
 MSG_ko[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_ko[summary_dropbear]='Dropbear:      109, 143'
 MSG_ko[summary_ssh_ssl]='SSH-SSL:       445, 777 (Dropbear로 stunnel)'
-MSG_ko[summary_socks5]='SOCKS5:        1080, 터널 계정만'
+MSG_ko[summary_socks5]='SOCKS5:        1080 TCP+UDP, SOCKS4 1081, HTTP 3128, 터널 계정만'
 MSG_ko[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_ko[summary_udpgw]='UDP 게이트웨이:   127.0.0.1:7100, 7200, 7300 (SSH 터널 경유)'
 MSG_ko[summary_hysteria]='Hysteria2:     UDP 443 직접, UDP 20000-30000 포트 호핑,
@@ -2872,7 +2872,7 @@ MSG_ja[summary_ovpn_ws]='OpenVPN-WS:    すべての HAProxy ポートで /ovpn-
 MSG_ja[summary_openssh]='OpenSSH:       22, 2222, 2223'
 MSG_ja[summary_dropbear]='Dropbear:      109, 143'
 MSG_ja[summary_ssh_ssl]='SSH-SSL:       445, 777 (Dropbear への stunnel)'
-MSG_ja[summary_socks5]='SOCKS5:        1080、トンネルアカウントのみ'
+MSG_ja[summary_socks5]='SOCKS5:        1080 TCP+UDP、トンネルアカウントのみ'
 MSG_ja[summary_openvpn]='OpenVPN:       TCP/UDP 1194'
 MSG_ja[summary_udpgw]='UDP ゲートウェイ:   127.0.0.1:7100, 7200, 7300（SSH トンネル経由）'
 MSG_ja[summary_hysteria]='Hysteria2:     UDP 443 直接、UDP 20000-30000 ポートホッピング、
@@ -5003,12 +5003,21 @@ auth required pam_succeed_if.so user ingroup vps-tunnel
 auth include common-auth
 account include common-account
 EOF
+SERVER_IPV6="$(ip -6 addr show "$IFACE" scope global 2>/dev/null | awk '/inet6/{split($2,a,"/"); print a[1]; exit}')"
+DANTE_EXTERNAL6=""
+[[ -n "$SERVER_IPV6" ]] && DANTE_EXTERNAL6="external: $SERVER_IPV6"
 cat > /etc/danted.conf <<EOF
 # vps-autoscript SOCKS5. Regenerated by install.sh.
 logoutput: /var/log/vps-autoscript/danted.log
 internal: 0.0.0.0 port = 1080
-external: $IFACE
-socksmethod: pam.username
+external: $SERVER_IPV4
+$DANTE_EXTERNAL6
+udp.connectdst: no
+timeout.io.udp: 600
+# 5s: most tracker-listed peers are dead/NATed; failing fast
+# frees the client slot to try the next peer (was 10s, 79% timeouts).
+timeout.connect: 5
+socksmethod: pam.username none
 clientmethod: none
 user.privileged: root
 user.unprivileged: nobody
@@ -5018,30 +5027,33 @@ client pass {
     log: error
 }
 
+socks pass {
+    from: 0.0.0.0/0 to: 0.0.0.0/0
+    command: udpreply
+    socksmethod: none
+    log: connect
+}
 socks block {
     from: 0.0.0.0/0 to: 127.0.0.0/8
-    log: error
 }
 socks block {
     from: 0.0.0.0/0 to: 10.0.0.0/8
-    log: error
 }
 socks block {
     from: 0.0.0.0/0 to: 172.16.0.0/12
-    log: error
 }
 socks block {
     from: 0.0.0.0/0 to: 192.168.0.0/16
-    log: error
 }
 socks block {
     from: 0.0.0.0/0 to: 169.254.0.0/16
-    log: error
 }
 socks pass {
     from: 0.0.0.0/0 to: 0.0.0.0/0
     command: connect udpassociate
-    log: connect error
+    socksmethod: pam.username
+    udp.portrange: 40000-40999
+    log: connect disconnect
 }
 EOF
 install -d -m 750 -o "$XRAY_USER" -g root /var/log/vps-autoscript
@@ -5055,9 +5067,20 @@ chmod 640 /var/log/vps-autoscript/danted.log
 # Ubuntu's danted unit mounts /var read-only; the watcher needs its
 # connect log, so allow exactly that directory back.
 install -d /etc/systemd/system/danted.service.d
+# Dante resolves SOCKS domain destinations with getaddrinfo and
+# takes the first answer. Trackers publish AAAA records, so the
+# first answer is IPv6, but a UDP association from an IPv4 client
+# binds the IPv4 external address and every such datagram dies
+# ("could not bind udp address ... Invalid argument") - UDP
+# trackers time out while the same tracker by IPv4 works. Give
+# danted (only danted, via a bind mount) a gai.conf that prefers
+# IPv4 answers; IPv6-only names still resolve to their AAAA.
+printf 'precedence ::ffff:0:0/96  100\n' > /etc/vps-autoscript/gai.conf
+touch /etc/gai.conf
 cat > /etc/systemd/system/danted.service.d/vps-autoscript.conf <<'EOF2'
 [Service]
 ReadWritePaths=/var/log/vps-autoscript
+BindReadOnlyPaths=/etc/vps-autoscript/gai.conf:/etc/gai.conf
 EOF2
 systemctl daemon-reload
 danted -V -f /etc/danted.conf
@@ -5089,6 +5112,28 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 fi
+
+# SOCKS4 (1081) + HTTP proxy (3128): same tunnel accounts, same log.
+# SOCKS4 userid must be username:password (protocol has no password
+# field; a bare username is refused, never an open proxy). HTTP proxy
+# takes Proxy-Authorization Basic, for APN/browser use.
+cat > /etc/systemd/system/vps-autoscript-proxy.service <<EOF
+[Unit]
+Description=Authenticated SOCKS4 1081 + HTTP proxy 3128 (vps-autoscript)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 $LIB_DIR/socks5_proxy.py proxy
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
 
 # --- SlowDNS (iodine), legacy and off ---------------------------------------
 # UDP 53 belongs to the Hysteria2/DNSTT multiplexer below, and one port
@@ -5719,8 +5764,8 @@ systemctl restart vps-autoscript-openvpn-dns
 # install here with no summary; the no-limit fq path cannot fail it.
 systemctl restart vps-autoscript-udpgw@7100 vps-autoscript-udpgw@7200 vps-autoscript-udpgw@7300
 systemctl restart vps-autoscript-tc || true
-systemctl enable danted
-systemctl restart danted
+systemctl enable danted vps-autoscript-proxy
+systemctl restart danted vps-autoscript-proxy
 # Hysteria2 and the multiplexer always, now that the certificate, the
 # rendered config and udp53.json all exist. Restarted as well as enabled:
 # on a rerun enable --now leaves an already-running daemon on the old
@@ -5869,7 +5914,7 @@ for svc in dropbear haproxy nginx xray ssh-ws ovpn-ws \
            vps-autoscript-nat vps-autoscript-tc \
            openvpn-server@server-tcp openvpn-server@server-udp \
            vps-autoscript-openvpn-dns \
-           danted vnstat fail2ban chrony haveged cron \
+           danted vps-autoscript-proxy vnstat fail2ban chrony haveged cron \
            vps-autoscript-hysteria vps-autoscript-udp53 \
            vps-autoscript-enforce.timer vps-autoscript-session-watch \
            vps-autoscript-prune.timer vps-autoscript-autobackup.timer; do

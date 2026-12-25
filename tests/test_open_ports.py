@@ -549,8 +549,8 @@ class InstallerAndGuards(unittest.TestCase):
                       "default)", INSTALL)
         self.assertIn("UFW ports setting applied (TCP + UDP)", INSTALL)
         self.assertEqual(list(manage.PUBLIC_TCP_PORTS),
-                         [22, 80, 109, 143, 443, 445, 777, 1080, 1194,
-                          2053, 2083, 2087, 2096, 2222, 2223, 8080, 8388,
+                         [22, 80, 109, 143, 443, 445, 777, 1080, 1081, 1194,
+                          2053, 2083, 2087, 2096, 2222, 2223, 3128, 8080, 8388,
                           8443, 8880])
         self.assertEqual(list(manage.PUBLIC_UDP_PORTS),
                          [53, 443, 1194, 8388])
@@ -622,12 +622,12 @@ class ReleaseAndI18n(unittest.TestCase):
     def test_version_changelog_readme_and_manifest(self):
         self.assertEqual(
             re.findall(r'(?m)^SCRIPT_VERSION="([^"]+)"$', INSTALL),
-            ["1.0.9"])
+            ["1.0.10"])
         manifest = json.loads((ROOT / "versions.json").read_text())
         self.assertIn([v["version"] for v in manifest["versions"]],
-                      (["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8"],
+                      (["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9"],
                        ["1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4",
-                        "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9"]))
+                        "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10"]))
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertRegex(changelog, r"(?m)^## v?1\.0\.3$")
         self.assertIn("All ports are open by default, TCP and UDP",
